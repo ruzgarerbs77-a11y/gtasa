@@ -13,12 +13,17 @@ canvas{display:block}
 #sur div{position:fixed;bottom:calc(20px + env(safe-area-inset-bottom));display:flex;gap:14px}#sur .sol{left:20px}#sur .sg{right:20px}
 #sur button{width:84px;height:84px;border-radius:50%;border:2px solid #fff8;background:#0007;color:#fff;font:600 18px system-ui;touch-action:none;-webkit-touch-callout:none}#sur button:active{background:#000c}
 [hidden]{display:none!important}
+button{font-family:system-ui;-webkit-tap-highlight-color:transparent}
+#sur button,#zipla{background:linear-gradient(#3b4048,#14161a)!important;border:3px solid #ffffffb0!important;box-shadow:0 6px 14px #0007}
+#sur [data-t=KeyW]{background:linear-gradient(#35b864,#146b36)!important}#sur [data-t=KeyS]{background:linear-gradient(#e2554a,#8c1d18)!important}
+#sur button:active,#zipla:active{transform:scale(.92)}#sag button{background:#14161acc!important;border:1px solid #fff5!important;font-weight:600}
+.ok{display:inline-block;border-block:15px solid transparent;border-left:22px solid #fff}.sola{transform:scaleX(-1)}
 </style></head><body>
 <div id="bilgi">Model yükleniyor…</div>
 <div id="joy"><div id="top"></div></div><button id="zipla">Zıpla</button>
-<div id="sur" hidden><div class="sol"><button data-t="KeyA">◀</button><button data-t="KeyD">▶</button></div><div class="sg"><button data-t="KeyS">Fren</button><button data-t="KeyW">Gaz</button></div></div>
+<div id="sur" hidden><div class="sol"><button data-t="KeyA"aria-label="Sol"><i class="ok sola"></i></button><button data-t="KeyD"aria-label="Sağ"><i class="ok"></i></button></div><div class="sg"><button data-t="KeyS">Fren</button><button data-t="KeyW">Gaz</button></div></div>
 <div id="sag"><button id="ayar">Ayarlar</button><button id="bin" style="display:none">Motora bin</button><button id="wh" hidden>Tek teker</button><button id="ay" hidden>Ayakta</button></div>
-<div id="panel" hidden><label>Motor boyu<input type="range" data-a="boy" min="1.4" max="3" step=".05"></label><label>Sele yüksekliği<input type="range" data-a="sele" min=".4" max="1.3" step=".02"></label><label>Oturma ileri/geri<input type="range" data-a="geri" min="-.6" max=".3" step=".02"></label><label>Gidon yüksekliği<input type="range" data-a="gidon" min=".6" max="1.5" step=".02"></label><label>Boyanacak parça<select id="parca"><option value="">Seç</option></select></label><label>Renk<input type="color" data-a="renk"></label><label><input type="checkbox" data-a="ters"> Motoru ters çevir</label></div>
+<div id="panel" hidden><label>Motor boyu<input type="range" data-a="boy" min="1.4" max="3" step=".05"></label><label>Sele yüksekliği<input type="range" data-a="sele" min=".4" max="1.3" step=".02"></label><label>Oturma ileri/geri<input type="range" data-a="geri" min="-.6" max=".3" step=".02"></label><label>Gidon yüksekliği<input type="range" data-a="gidon" min=".6" max="1.5" step=".02"></label><label>Renk<input type="color" data-a="renk"></label><label><input type="checkbox" data-a="ters"> Motoru ters çevir</label></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/DRACOLoader.js"></script>
@@ -41,93 +46,96 @@ const zemin=new T.Mesh(new T.PlaneGeometry(200,200),new T.MeshStandardMaterial({
 const oyuncu=new T.Group();scene.add(oyuncu);
 let B=null,govde,ayakTaban=0;
 
-// Kemikleri adından değil iskeletteki yerinden bulur (adlar bozuk olsa da çalışır)
-function iskelet(L,P){
- const set=new Set(L),p=new Map(L.map(o=>[o,P(o)]));
- const yol=o=>{const a=[];while(o&&set.has(o)){a.push(o);o=o.parent}return a};
- const ys=L.map(o=>p.get(o).y),y0=Math.min(...ys),H=Math.max(...ys)-y0,xs=L.map(o=>p.get(o).x),mx=(Math.min(...xs)+Math.max(...xs))/2;
- const h=o=>(p.get(o).y-y0)/H,x=o=>(p.get(o).x-mx)/H,derin=a=>a.sort((u,v)=>yol(v).length-yol(u).length)[0];
- const yakin=(a,f)=>a.reduce((u,v)=>f(v)<f(u)?v:u);
- const ust=o=>{let q=o.parent;while(q&&set.has(q)&&p.get(q).distanceTo(p.get(o))<.03*H)q=q.parent;return q};
- const b={},genis=Math.max(...L.map(o=>Math.abs(x(o))));
- for(const [k,i] of [['L',1],['R',-1]]){
-  const uc=derin(L.filter(o=>h(o)<.12&&x(o)*i>.025));
-  if(uc){const a=yol(uc),uyl=a.filter(o=>x(o)*i>.025&&h(o)<.62&&h(o)>.4).pop();
-   const ayak=yakin(a,o=>Math.abs(h(o)-.055));
-   const ara=a.slice(a.indexOf(ayak)+1,a.indexOf(uyl));
-   b['thigh'+k]=uyl;b['foot'+k]=ayak;b['calf'+k]=ara.length?yakin(ara,o=>Math.abs(h(o)-.28)):null;
-   const t=ayak.children.find(o=>set.has(o));if(t)b['toe'+k]=t;}
-  const par=derin(L.filter(o=>x(o)*i>genis*.8&&h(o)>.3));
-  if(par){const el=yol(par).find(o=>o.children.filter(c=>set.has(c)).length>=3);
-   if(el){b['hand'+k]=el;b['fore'+k]=ust(el);b['arm'+k]=ust(b['fore'+k]);}}
- }
- const ortak=(u,v)=>u&&v?yol(u).find(o=>yol(v).includes(o)):null;
- b.pelvis=ortak(b.thighL,b.thighR);b.spine=ortak(b.armL,b.armR);
- const cene=L.find(o=>/jaw|facial_skull/i.test(o.name));if(cene)b.head=cene.parent;
- return b;
+// Modelin kemikleri kullanılmaz: kendi iskeletimiz kurulup ağırlıklar yeniden hesaplanır. Texture aynen kalır.
+const AD=['pelvis','spine','head','armL','foreL','handL','armR','foreR','handR','thighL','calfL','footL','thighR','calfR','footR'];
+const UST=[-1,0,1,1,3,4,1,6,7,0,9,10,0,12,13];
+function agirlik(x,y,z,J,H){ // [kemik1,kemik2,kemik2'nin payı]
+ const i=n=>AD.indexOf(n),S=x>0?'L':'R',yum=(v,a,g)=>{const t=Math.min(1,Math.max(0,(v-a)/(2*g)+.5));return t*t*(3-2*t)};
+ const P=[J['arm'+S],J['fore'+S],J['hand'+S],J['tip'+S]];let en=1e9,boy=0,top=0;
+ for(let k=0;k<3;k++){const a=P[k],b=P[k+1],u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],L=Math.hypot(...u),t=Math.min(1,Math.max(0,((x-a[0])*u[0]+(y-a[1])*u[1]+(z-a[2])*u[2])/(L*L)));
+  const m=Math.hypot(x-a[0]-u[0]*t,y-a[1]-u[1]*t,z-a[2]-u[2]*t);if(m<en){en=m;boy=top+t*L}top+=L}
+ const L1=Math.hypot(...P[1].map((v,k)=>v-P[0][k])),L2=Math.hypot(...P[2].map((v,k)=>v-P[1][k]));
+ if(Math.abs(x)>.095*H&&y>.36*H&&en<.07*H){
+  if(boy<L1*.5)return [i('spine'),i('arm'+S),yum(Math.abs(x),.11*H,.022*H)];
+  if(boy<L1+L2*.5)return [i('arm'+S),i('fore'+S),yum(boy,L1,.03*H)];
+  return [i('fore'+S),i('hand'+S),yum(boy,L1+L2,.015*H)];}
+ if(y<.555*H){
+  if(y>.4*H){const w=yum(.52*H-y,0,.035*H)*Math.max(yum(Math.abs(x),.02*H,.015*H),yum(.44*H-y,0,.03*H));return [i('pelvis'),i('thigh'+S),w]}
+  if(y>.16*H)return [i('thigh'+S),i('calf'+S),yum(J['calf'+S][1]-y,0,.028*H)];
+  return [i('calf'+S),i('foot'+S),yum(J['foot'+S][1]+.01*H-y,0,.015*H)];}
+ if(y<.72*H)return [i('pelvis'),i('spine'),yum(y,.6*H,.045*H)];
+ return [i('spine'),i('head'),yum(y,.855*H,.018*H)];
 }
 function kur(root){
- govde=new T.Group();govde.add(root);oyuncu.add(govde);
- const kemik=[],set=new Set();root.traverse(o=>{if(o.isSkinnedMesh)o.skeleton.bones.forEach(x=>set.add(x));if(o.isMesh){o.castShadow=true;o.frustumCulled=false}});
- root.traverse(o=>{if(set.has(o))kemik.push(o)});
- root.updateMatrixWorld(true);
- const ko=new T.Box3().setFromPoints(kemik.map(o=>o.getWorldPosition(V()))).getSize(V());
- if(ko.z>ko.x)root.rotation.y+=Math.PI/2; // kollar X eksenine
- root.updateMatrixWorld(true);
- const P=o=>o.getWorldPosition(V());
- const b=iskelet(kemik,P);
- const eksik=['thighL','thighR','calfL','calfR','armL','armR','foreL','foreR','footL','footR','handL','handR','pelvis'].filter(k=>!b[k]);
- if(!eksik.length){ // ayak parmağı yönü = ileri
-  const f=V();for(const k of ['L','R'])if(b['toe'+k])f.add(P(b['toe'+k])).sub(P(b['foot'+k]));
-  if(Math.hypot(f.x,f.z)>1e-6)root.rotation.y-=Math.atan2(f.x,f.z);
- }
- root.updateMatrixWorld(true);
- const nokta=[];root.traverse(o=>{if(o.isBone)nokta.push(P(o))});
- let kutu=nokta.length?new T.Box3().setFromPoints(nokta):new T.Box3().setFromObject(root);
- const s=1.75/((kutu.max.y-kutu.min.y)*1.04);root.scale.multiplyScalar(s);root.position.multiplyScalar(s);root.updateMatrixWorld(true);
- const mid=kutu.getCenter(V()).multiplyScalar(s);
- root.position.x-=mid.x;root.position.z-=mid.z;root.position.y-=kutu.min.y*s-.03;root.updateMatrixWorld(true);
- if(eksik.length){bilgi.textContent='Eksik kemik: '+eksik.join(', ');return}
- root.updateMatrixWorld(true);
- if(P(b.thighL).x<P(b.thighR).x)for(const t of ['thigh','calf','foot','toe','arm','fore','hand'])[b[t+'L'],b[t+'R']]=[b[t+'R'],b[t+'L']];
- B={};
- for(const k in b){const o=b[k];if(!o)continue;
-  const pw=o.parent.getWorldQuaternion(Q());
-  B[k]={o,pw,pi:pw.clone().invert(),rest:o.quaternion.clone()};}
- for(const k of ['L','R']){ // T/A duruşundaki kolları aşağı indir
-  const d=P(b['fore'+k]).sub(P(b['arm'+k])).normalize();
-  B['arm'+k].indir=Q().setFromUnitVectors(d,V(Math.sign(d.x)*.16,-1,0).normalize());}
- govde.updateMatrixWorld(true);ayakTaban=enAlt();
- bilgi.textContent='Joystick: az it yürü, sona kadar it koş. Ekranı sürükle: kamera.';
+ oyuncu.position.set(0,0,0);oyuncu.rotation.set(0,0,0);oyuncu.updateMatrixWorld(true);
+ root.updateMatrixWorld(true);const parca=[],M=new T.Matrix4(),A=new T.Matrix4(),v=V();
+ root.traverse(o=>{if(!o.isMesh)return;const g=o.geometry.clone();g.morphAttributes={};
+  const pos=o.geometry.attributes.position,nor=o.geometry.attributes.normal,n=pos.count,np=new Float32Array(n*3),nn=new Float32Array(n*3);
+  const si=o.geometry.attributes.skinIndex,sw=o.geometry.attributes.skinWeight;
+  for(let i=0;i<n;i++){M.copy(o.matrixWorld);
+   if(o.isSkinnedMesh){const e=new Array(16).fill(0);let top=0;
+    for(const c of ['getX','getY','getZ','getW']){const w=sw[c](i);if(!w)continue;const b=si[c](i);A.multiplyMatrices(o.skeleton.bones[b].matrixWorld,o.skeleton.boneInverses[b]);A.elements.forEach((x,k)=>e[k]+=x*w);top+=w}
+    A.fromArray(e.map(x=>x/top));M.multiply(o.bindMatrixInverse).multiply(A).multiply(o.bindMatrix);}
+   v.fromBufferAttribute(pos,i).applyMatrix4(M).toArray(np,i*3);if(nor)v.fromBufferAttribute(nor,i).transformDirection(M).toArray(nn,i*3);}
+  g.setAttribute('position',new T.BufferAttribute(np,3));if(nor)g.setAttribute('normal',new T.BufferAttribute(nn,3));g.deleteAttribute('tangent');
+  if(!nor)g.computeVertexNormals();parca.push({g,m:o.material});});
+ const kutu=()=>{const k=new T.Box3();for(const q of parca){q.g.computeBoundingBox();k.union(q.g.boundingBox)}return k};
+ const hepsi=f=>{for(const q of parca){const a=q.g.attributes.position;for(let i=0;i<a.count;i++)f(a.getX(i),a.getY(i),a.getZ(i))}};
+ const don_=a=>{for(const q of parca)q.g.rotateY(a)};
+ let k=kutu(),b=k.getSize(V());if(b.z>b.x)don_(Math.PI/2);
+ k=kutu();const olc=1.75/(k.max.y-k.min.y),m=k.getCenter(V()),H=1.75;
+ for(const q of parca){q.g.translate(-m.x,-k.min.y,-m.z);q.g.scale(olc,olc,olc)}
+ let tz=0,tn=0,az=0,an=0; // ayak parmakları bilekten ileridedir
+ hepsi((x,y,z)=>{if(y<.03*H){tz+=z;tn++}else if(y>.07*H&&y<.12*H){az+=z;an++}});
+ if(tz/tn<az/an)don_(Math.PI);
+ const J={pelvis:[0,.53*H,0],spine:[0,.62*H,0],head:[0,.86*H,0]};
+ for(const [S,i] of [['L',1],['R',-1]]){
+  let ax=0,ayz=0,c=0,tip=[0,0,0];hepsi((x,y,z)=>{if(x*i>0&&y>.06*H&&y<.1*H){ax+=x;ayz+=z;c++}if(x*i>tip[0]*i)tip=[x,y,z]});
+  ax/=c;ayz/=c;const sh=[i*.105*H,.815*H,tip[2]*.2],u=tip.map((x,n)=>x-sh[n]),L=Math.hypot(...u),bilek=tip.map((x,n)=>x-u[n]/L*.1*H);
+  J['arm'+S]=sh;J['tip'+S]=tip;J['hand'+S]=bilek;J['fore'+S]=sh.map((x,n)=>x+(bilek[n]-x)*.55);
+  J['thigh'+S]=[i*.052*H,.515*H,ayz*.3];J['calf'+S]=[(i*.052*H+ax)/2,.28*H,ayz*.5+.008*H];J['foot'+S]=[ax,.05*H,ayz];}
+ const kem=AD.map(n=>{const o=new T.Bone();o.name=n;return o});
+ kem.forEach((o,i)=>{const a=J[AD[i]],u=UST[i]<0?[0,0,0]:J[AD[UST[i]]];o.position.set(a[0]-u[0],a[1]-u[1],a[2]-u[2]);if(UST[i]>=0)kem[UST[i]].add(o)});
+ govde=new T.Group();oyuncu.add(govde);govde.add(kem[0]);govde.updateMatrixWorld(true);const isk=new T.Skeleton(kem);
+ for(const {g,m:mat} of parca){const a=g.attributes.position,I=new Uint16Array(a.count*4),W=new Float32Array(a.count*4);
+  for(let i=0;i<a.count;i++){const [p,q,w]=agirlik(a.getX(i),a.getY(i),a.getZ(i),J,H);I.set([p,q,0,0],i*4);W.set([1-w,w,0,0],i*4)}
+  g.setAttribute('skinIndex',new T.BufferAttribute(I,4));g.setAttribute('skinWeight',new T.BufferAttribute(W,4));
+ 
+  const mesh=new T.SkinnedMesh(g,mat);mesh.castShadow=true;mesh.frustumCulled=false;govde.add(mesh);mesh.bind(isk,new T.Matrix4());}
+ B={};kem.forEach(o=>B[o.name]={o,pw:Q(),pi:Q(),rest:Q()});
+ for(const S of ['L','R']){const a=J['arm'+S],h=J['hand'+S],u=V(h[0]-a[0],h[1]-a[1],h[2]-a[2]).normalize();
+  B['arm'+S].indir=Q().setFromUnitVectors(u,V(Math.sign(u.x)*.13,-1,0).normalize());}
+ ayakTaban=enAlt();bilgi.textContent='Joystick: az it yürü, sona kadar it koş.';setTimeout(()=>bilgi.hidden=true,4000);
 }
 const enAlt=()=>Math.min(...['footL','footR','toeL','toeR'].filter(k=>B[k]).map(k=>B[k].o.getWorldPosition(V()).y-oyuncu.position.y-govde.position.y));
 // d: model uzayında dönüş
 const don=(k,d)=>{const j=B[k];if(j)j.o.quaternion.copy(j.pi).multiply(d).multiply(j.pw).multiply(j.rest)};
 const R=(eksen,a)=>Q().setFromAxisAngle(eksen,a);
 
-let faz=0,hiz=0,vy=0,yuk=0,hava=0,egil=0,zaman=0,yaw=0,pitch=.25;
+let hazir=0,faz=0,hiz=0,vy=0,yuk=0,hava=0,egil=0,zaman=0,yaw=0,pitch=.25;
 function anim(dt){
  zaman+=dt;
  const w=T.MathUtils.clamp(hiz/1.6,0,1),k=T.MathUtils.clamp((hiz-1.8)/2.7,0,1);
- faz+=dt*(hiz>.05?T.MathUtils.lerp(1.1,1.5,k)*Math.PI*2*Math.max(.6,w):0);
- hava+=((yuk>.02?1:0)-hava)*Math.min(1,dt*12);egil=Math.max(0,egil-dt*4);
- const yer=1-hava,cok=Math.sin(egil*Math.PI)*.6,nefes=Math.sin(zaman*1.8)*.015;
+ faz+=dt*(hiz>.05?T.MathUtils.lerp(.95,1.45,k)*Math.PI*2*T.MathUtils.clamp(hiz/1.6,.6,1):0);
+ hava+=((yuk>.02?1:0)-hava)*Math.min(1,dt*10);egil=Math.max(0,egil-dt*3.2);
+ if(hazir>0){hazir-=dt;if(hazir<=0){vy=4.4;yuk=.001}}
+ const yer=1-hava,cok=Math.sin(egil*Math.PI)*.55+(hazir>0?Math.sin((1-hazir/.14)*Math.PI/2)*.6:0),nefes=Math.sin(zaman*1.8)*.018,yuks=T.MathUtils.clamp(vy/4.4,-1,1);
  for(const [y,o,yan] of [['L',0,1],['R',Math.PI,-1]]){
-  const p=faz+o,s=Math.sin(p);
-  const kalca=-s*(.45+.35*k)*w*yer - k*.15 - cok - hava*(y==='L'?.8:.25);
-  const diz=(.08+Math.max(0,Math.cos(p))*(1+.8*k)+k*.25)*w*yer + cok*2 + hava*(y==='L'?1.3:.7);
-  don('thigh'+y,R(X,kalca));
-  don('calf'+y,R(X,diz));
-  don('foot'+y,R(X,(-(kalca+diz)*.55)*yer+hava*.25));
-  const a=B['arm'+y],kol=s*(.35+.55*k)*w*yer - hava*.7;
-  don('arm'+y,R(X,kol).multiply(R(Z,yan*hava*.25)).multiply(a.indir));
-  const dirsek=.15+w*(.15+1.15*k)+Math.max(0,-s)*.3*w+hava*.5;
+  const p=faz+o,s=Math.sin(p),sal=Math.max(0,Math.cos(p)),bas=Math.max(0,Math.sin(2*p-1.6))*(s>0?1:.3);
+  const kalca=(-s*(.42+.38*k)-k*.2)*w*yer-cok-hava*(y==='L'?.75:.2)*(1-.3*Math.abs(yuks));
+  const diz=(.06+sal*sal*(1.05+.8*k)+bas*.18+k*.3)*w*yer+cok*1.9+hava*(y==='L'?1.35:.6);
+  don('thigh'+y,R(X,kalca));don('calf'+y,R(X,diz));
+  don('foot'+y,R(X,(-(kalca+diz)+Math.max(0,-s)*sal*.3-Math.max(0,s)*.2*w)*yer*.85+hava*.3));
+  const a=B['arm'+y],kol=Math.sin(p-.15)*(.5+.55*k)*w*yer-hava*(.5+.9*Math.max(0,yuks))+cok*.6;
+  don('arm'+y,R(X,kol).multiply(R(Z,yan*(hava*.45+.02*w))).multiply(a.indir));
+  const dirsek=.2+w*(.2+1.2*k)+Math.max(0,-s)*.45*w+hava*.6+nefes;
   don('fore'+y,a.indir.clone().invert().multiply(R(X,-dirsek)).multiply(a.indir));
+  don('hand'+y,R(X,-.1-Math.max(0,-s)*.2*w));
  }
- const burk=Math.sin(faz)*.08*w*yer;
- don('pelvis',R(Y,burk));
- don('spine',R(X,.03*w+.22*k+cok*.5+nefes).multiply(R(Y,-burk*2)));
- don('head',R(X,-.15*k-cok*.3).multiply(R(Y,burk)));
+ const burk=Math.sin(faz)*.11*w*yer,yalpa=Math.cos(faz)*.045*w*(1-k)*yer;
+ don('pelvis',R(Y,-burk).multiply(R(Z,yalpa)));
+ don('spine',R(X,.04*w+.24*k+cok*.55+nefes).multiply(R(Y,burk*2.1)).multiply(R(Z,-yalpa*1.6)));
+ don('head',R(X,-.17*k-cok*.35-.03*w).multiply(R(Y,-burk)).multiply(R(Z,yalpa*.6)));
  // yere basan ayak zemine otursun
  govde.position.y=0;govde.updateMatrixWorld(true);
  govde.position.y=(ayakTaban-enAlt())*yer + Math.abs(Math.cos(faz))*.05*k*yer;
@@ -142,12 +150,12 @@ joy.onpointerup=joy.onpointercancel=()=>{jid=null;gir.x=gir.y=0;top_.style.trans
 ren.domElement.onpointerdown=e=>{kid=e.pointerId;kx=e.clientX;ky=e.clientY;ren.domElement.setPointerCapture(kid)};
 ren.domElement.onpointermove=e=>{if(e.pointerId!==kid)return;yaw-=(e.clientX-kx)*.006;pitch=T.MathUtils.clamp(pitch+(e.clientY-ky)*.004,.02,1.1);kx=e.clientX;ky=e.clientY};
 ren.domElement.onpointerup=ren.domElement.onpointercancel=()=>kid=null;
-const zipla=()=>{if(B&&!binik&&yuk===0){vy=4.6;yuk=.001}};
+const zipla=()=>{if(B&&!binik&&yuk===0&&hazir<=0)hazir=.14};
 document.getElementById('zipla').onpointerdown=zipla;
 addEventListener('keydown',e=>{tus[e.code]=1;if(e.code==='Space')zipla()});addEventListener('keyup',e=>tus[e.code]=0);
 
 const motor=new T.Group(),yat=new T.Group(),ic=new T.Group();motor.add(yat);yat.add(ic);scene.add(motor);motor.position.set(2,0,2);
-const ay={boy:2.05,sele:.8,geri:-.12,gidon:1.02,ters:false,parca:'',renk:'#d01818'};
+const ay={boy:2.05,sele:.8,geri:-.24,gidon:1.02,ters:false,parca:'',renk:'#d01818'};
 let mm=null,ham,binik=false,mh=0,teker=0,ayakta=false,tekerAc=false;const tekerler=[];
 function olcek(){if(!mm)return;mm.scale.setScalar(1);mm.position.set(0,0,0);mm.rotation.y=(ham.x>ham.z?Math.PI/2:0)+(ay.ters?0:Math.PI);
  mm.scale.setScalar(ay.boy/Math.max(ham.x,ham.z));mm.updateWorldMatrix(true,true);
@@ -155,8 +163,24 @@ function olcek(){if(!mm)return;mm.scale.setScalar(1);mm.position.set(0,0,0);mm.r
  yat.position.z=-.34*ay.boy;ic.position.z=.34*ay.boy;selebul();}
 function selebul(){motor.updateMatrixWorld(true);
  const yon=V(0,-1,0).applyQuaternion(ic.getWorldQuaternion(Q())),h=new T.Raycaster(ic.localToWorld(V(0,3,ay.geri)),yon).intersectObject(mm,true)[0];
- if(h){ay.sele=ic.worldToLocal(h.point).y;const e=document.querySelector('[data-a=sele]');if(e)e.value=ay.sele}}
-function boya(){mm&&mm.traverse(o=>{if(o.isMesh)for(const m of [].concat(o.material))if(m.name===ay.parca&&m.color)m.color.set(ay.renk).convertSRGBToLinear()})}
+ if(h){ay.sele=ic.worldToLocal(h.point).y;const e=document.querySelector('[data-a=sele]');if(e)e.value=ay.sele}boya()}
+function boya(){if(!mm)return;motor.updateMatrixWorld(true);const L=ay.boy,v=V(),iv=ic.matrixWorld.clone().invert(),
+ R_=new T.Color(ay.renk).convertSRGBToLinear(),C=h=>new T.Color(h).convertSRGBToLinear(),lastik=C('#0b0b0c'),jant=C('#8d939a'),sele=C('#141416'),blok=C('#3a3d42'),krom=C('#b9bec4'),far=C('#e8f4ff'),stop=C('#c01010'),serit=C('#f2f2f2');
+ mm.traverse(o=>{if(!o.isMesh)return;const p=o.geometry.attributes.position,c=new Float32Array(p.count*3),M=iv.clone().multiply(o.matrixWorld);
+  for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i).applyMatrix4(M);const z=v.z/L,y=v.y/L;
+   const r=Math.min(Math.hypot(z-.34,y-.155),Math.hypot(z+.34,y-.155));let k=R_;
+   if(r<.165&&y<.33)k=r>.115?lastik:r>.04?jant:blok;
+   else if(y<.27)k=Math.abs(z)<.17?blok:krom;
+   else if(z<-.02&&z>-.27&&Math.abs(v.y-ay.sele)<.05)k=sele;
+   else if(z>.2&&y<.36)k=krom;
+   else if(y>.47)k=sele;
+   else if(z>.23&&y>.39)k=far;
+   else if(z<-.44)k=stop;
+   else if(y>.34&&y<.355)k=serit;
+   else if(y<.32)k=blok;
+   k.toArray(c,i*3)}
+  o.geometry.setAttribute('color',new T.BufferAttribute(c,3));
+  if(!o.userData.boyali){o.userData.boyali=1;o.material=new T.MeshStandardMaterial({vertexColors:true,metalness:.35,roughness:.38})}});}
 function yonelt(j,cocuk,hedef){j.o.updateWorldMatrix(true,true);
  const a=j.o.getWorldPosition(V()),d=cocuk.getWorldPosition(V()).sub(a).normalize();
  const q=Q().setFromUnitVectors(d,hedef.clone().sub(a).normalize()).multiply(j.o.getWorldQuaternion(Q()));
@@ -169,7 +193,7 @@ function ik(u,a,s,hedef,kutup){ // iki kemikli IK
  yonelt(B[a],B[s].o,hedef);}
 function surus(){
  for(const k in B)B[k].o.quaternion.copy(B[k].rest);
- don('spine',R(X,ayakta?.5:.38));don('head',R(X,-.25));
+ don('spine',R(X,ayakta?.55:.48));don('head',R(X,-.25));
  govde.position.set(0,0,0);motor.updateMatrixWorld(true);
  const W=(x,y,z)=>ic.localToWorld(V(x,y,z)),yonu=(x,y,z)=>V(x,y,z).applyQuaternion(ic.getWorldQuaternion(Q()));
  const kalca=W(0,ay.sele+(ayakta?.22:.08),ay.geri-(ayakta?.05:0));
@@ -218,7 +242,6 @@ const $=i=>document.getElementById(i),bin=$('bin');
 $('ayar').onclick=()=>$('panel').hidden=!$('panel').hidden;
 for(const e of document.querySelectorAll('[data-a]')){const k=e.dataset.a;e.type==='checkbox'?e.checked=ay[k]:e.value=ay[k];
  e.oninput=()=>{ay[k]=e.type==='checkbox'?e.checked:e.type==='color'?e.value:+e.value;k==='renk'?boya():k==='geri'?selebul():(k==='boy'||k==='ters')&&olcek()}}
-$('parca').onchange=e=>{ay.parca=e.target.value;boya()};
 bin.onclick=()=>{binik=!binik;bin.textContent=binik?'Motordan in':'Motora bin';$('wh').hidden=$('ay').hidden=!binik;$('zipla').hidden=binik;$('joy').hidden=binik;$('sur').hidden=!binik;$('bilgi').hidden=true;gir.x=gir.y=0;for(const k in tus)tus[k]=0;
  tekerAc=ayakta=false;mh=0;teker=0;yat.rotation.set(0,0,0);
  if(binik){ic.add(oyuncu);oyuncu.position.set(0,0,0);oyuncu.rotation.set(0,0,0)}
@@ -227,5 +250,14 @@ for(const e of document.querySelectorAll('[data-t]')){const t=e.dataset.t;e.onpo
 $('wh').onclick=()=>tekerAc=!tekerAc;$('ay').onclick=()=>ayakta=!ayakta;
 yukleyici.load('mt07.glb',g=>{mm=g.scene;ham=new T.Box3().setFromObject(mm).getSize(V());ic.add(mm);const ad=new Set();
  mm.traverse(o=>{if(/wheel|tyre|tire|teker/i.test(o.name)&&!tekerler.some(t=>{let u=o;while(u){if(u===t)return true;u=u.parent}}))tekerler.push(o);if(o.isMesh){o.castShadow=true;for(const m of [].concat(o.material))ad.add(m.name)}});
- for(const n of ad)$('parca').add(new Option(n||'(adsız)',n));olcek()},undefined,()=>bilgi.textContent='mt07.glb bulunamadı');
+ olcek()},undefined,()=>bilgi.textContent='mt07.glb bulunamadı');
+const ses=new Audio();ses.loop=true;ses.preload='auto';ses.preservesPitch=ses.webkitPreservesPitch=false;let gazda=false;
+fetch('https://api.github.com/repos/'+location.hostname.split('.')[0]+'/'+location.pathname.split('/')[1]+'/contents').then(r=>r.json()).then(a=>{const f=a.find(f=>/\.mp3$/i.test(f.name));if(f)ses.src=encodeURIComponent(f.name);else{bilgi.hidden=false;bilgi.textContent='Repoda mp3 bulunamadı'}}).catch(()=>ses.src='motor.mp3');
+function gazSes(a){gazda=a&&binik;if(gazda)ses.play().catch(()=>{});else ses.pause()}
+setInterval(()=>{if(gazda)ses.playbackRate=.85+mh/40},80);
+document.addEventListener('visibilitychange',()=>gazSes(false));
+const gazB=document.querySelector('[data-t=KeyW]');
+for(const [ol,a] of [['pointerdown',true],['pointerup',false],['pointercancel',false],['lostpointercapture',false]])gazB.addEventListener(ol,()=>gazSes(a));
+addEventListener('keydown',e=>{if(e.code==='KeyW'&&!e.repeat)gazSes(true)});addEventListener('keyup',e=>{if(e.code==='KeyW')gazSes(false)});
+bin.addEventListener('click',()=>gazSes(false));
 </script></body></html>
