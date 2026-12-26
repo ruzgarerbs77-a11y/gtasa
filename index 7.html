@@ -1,0 +1,17 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kafes Gecesi</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;overflow:hidden;background:#07101f;color:#eef2f7;font:500 18px 'Barlow Condensed',sans-serif;touch-action:none;user-select:none}
+canvas{display:block}button,select,input{font:inherit;padding:8px 12px;margin:3px;background:#14243f;color:inherit;border:1px solid #47618c;border-radius:3px}
+button.on{background:#c8323c}#menu{position:fixed;inset:auto 0 0;max-height:65%;overflow:auto;text-align:center;background:#07101fdd;padding:10px}
+.hud{position:fixed;top:8px;width:38%}#h0{left:8px;border-top:4px solid #e0444e}#h1{right:8px;border-top:4px solid #3f8cff}
+.bar{height:7px;background:#223;margin:3px 0}.bar i{display:block;height:100%}
+#clock{position:fixed;top:8px;width:100%;text-align:center;font-size:28px}#msg{position:fixed;top:28%;width:100%;text-align:center;font:800 56px 'Barlow Condensed';pointer-events:none}
+#pad{position:fixed;bottom:4px;left:0;right:0;display:none;justify-content:space-between}#pad div{max-width:48%}#pad button{min-width:52px;opacity:.8}
+#tg{position:fixed;top:46px;left:46%}
+</style></head><body>
+<div id="h0" class="hud"></div><div id="h1" class="hud"></div><div id="clock"></div><div id="msg"></div>
+<button id="tg">Pad</button><div id="pad"><div id="pm"></div><div id="pa"></div></div><div id="menu"></div>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="module" src="js/main.js"></script></body></html>
