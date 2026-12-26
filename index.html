@@ -9,9 +9,14 @@ canvas{display:block}
 #bilgi{position:fixed;top:10px;left:10px;right:10px;color:#fff;background:#0007;padding:8px;border-radius:8px;font-size:13px}
 #sag{position:fixed;right:16px;top:64px;display:flex;flex-direction:column;gap:8px}#sag button{padding:10px 14px;border:0;border-radius:8px;background:#000a;color:#fff}
 #panel{position:fixed;left:12px;top:56px;bottom:12px;overflow:auto;touch-action:pan-y;background:#000c;color:#fff;padding:12px;border-radius:10px;width:220px}#panel label{display:block;margin-bottom:10px;font-size:13px}#panel input[type=range],#panel select{width:100%}
+#sag{flex-direction:row!important;top:56px!important;right:12px!important}
+#sur div{position:fixed;bottom:calc(20px + env(safe-area-inset-bottom));display:flex;gap:14px}#sur .sol{left:20px}#sur .sg{right:20px}
+#sur button{width:84px;height:84px;border-radius:50%;border:2px solid #fff8;background:#0007;color:#fff;font:600 18px system-ui;touch-action:none;-webkit-touch-callout:none}#sur button:active{background:#000c}
+[hidden]{display:none!important}
 </style></head><body>
 <div id="bilgi">Model yükleniyor…</div>
 <div id="joy"><div id="top"></div></div><button id="zipla">Zıpla</button>
+<div id="sur" hidden><div class="sol"><button data-t="KeyA">◀</button><button data-t="KeyD">▶</button></div><div class="sg"><button data-t="KeyS">Fren</button><button data-t="KeyW">Gaz</button></div></div>
 <div id="sag"><button id="ayar">Ayarlar</button><button id="bin" style="display:none">Motora bin</button><button id="wh" hidden>Tek teker</button><button id="ay" hidden>Ayakta</button></div>
 <div id="panel" hidden><label>Motor boyu<input type="range" data-a="boy" min="1.4" max="3" step=".05"></label><label>Sele yüksekliği<input type="range" data-a="sele" min=".4" max="1.3" step=".02"></label><label>Oturma ileri/geri<input type="range" data-a="geri" min="-.6" max=".3" step=".02"></label><label>Gidon yüksekliği<input type="range" data-a="gidon" min=".6" max="1.5" step=".02"></label><label>Boyanacak parça<select id="parca"><option value="">Seç</option></select></label><label>Renk<input type="color" data-a="renk"></label><label><input type="checkbox" data-a="ters"> Motoru ters çevir</label></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
@@ -144,10 +149,13 @@ addEventListener('keydown',e=>{tus[e.code]=1;if(e.code==='Space')zipla()});addEv
 const motor=new T.Group(),yat=new T.Group(),ic=new T.Group();motor.add(yat);yat.add(ic);scene.add(motor);motor.position.set(2,0,2);
 const ay={boy:2.05,sele:.8,geri:-.12,gidon:1.02,ters:false,parca:'',renk:'#d01818'};
 let mm=null,ham,binik=false,mh=0,teker=0,ayakta=false,tekerAc=false;const tekerler=[];
-function olcek(){if(!mm)return;mm.scale.setScalar(1);mm.position.set(0,0,0);mm.rotation.y=(ham.x>ham.z?Math.PI/2:0)+(ay.ters?Math.PI:0);
+function olcek(){if(!mm)return;mm.scale.setScalar(1);mm.position.set(0,0,0);mm.rotation.y=(ham.x>ham.z?Math.PI/2:0)+(ay.ters?0:Math.PI);
  mm.scale.setScalar(ay.boy/Math.max(ham.x,ham.z));mm.updateWorldMatrix(true,true);
  const k=new T.Box3().setFromObject(mm),a=ic.worldToLocal(k.getCenter(V())),alt=k.min.y-ic.getWorldPosition(V()).y;mm.position.set(-a.x,-alt,-a.z);
- yat.position.z=-.34*ay.boy;ic.position.z=.34*ay.boy;}
+ yat.position.z=-.34*ay.boy;ic.position.z=.34*ay.boy;selebul();}
+function selebul(){motor.updateMatrixWorld(true);
+ const yon=V(0,-1,0).applyQuaternion(ic.getWorldQuaternion(Q())),h=new T.Raycaster(ic.localToWorld(V(0,3,ay.geri)),yon).intersectObject(mm,true)[0];
+ if(h){ay.sele=ic.worldToLocal(h.point).y;const e=document.querySelector('[data-a=sele]');if(e)e.value=ay.sele}}
 function boya(){mm&&mm.traverse(o=>{if(o.isMesh)for(const m of [].concat(o.material))if(m.name===ay.parca&&m.color)m.color.set(ay.renk).convertSRGBToLinear()})}
 function yonelt(j,cocuk,hedef){j.o.updateWorldMatrix(true,true);
  const a=j.o.getWorldPosition(V()),d=cocuk.getWorldPosition(V()).sub(a).normalize();
@@ -167,7 +175,7 @@ function surus(){
  const kalca=W(0,ay.sele+(ayakta?.22:.08),ay.geri-(ayakta?.05:0));
  govde.position.copy(oyuncu.worldToLocal(kalca).sub(oyuncu.worldToLocal(B.pelvis.o.getWorldPosition(V()))));govde.updateMatrixWorld(true);
  for(const [k,i] of [['L',1],['R',-1]]){
-  ik('thigh'+k,'calf'+k,'foot'+k,W(i*.2,.36,.02),yonu(i*.25,.4,1));
+  ik('thigh'+k,'calf'+k,'foot'+k,W(i*.21,ay.sele*(ayakta?.42:.45),ay.geri+(ayakta?.05:.2)),yonu(i*.2,.5,1));
   ik('arm'+k,'fore'+k,'hand'+k,W(i*.28,ay.gidon,.17*ay.boy),yonu(i,-.4,-.3));}
 }
 function motorAdim(dt,x,y){
@@ -209,12 +217,13 @@ yukleyici.load('trevor_underwear_gta_5.glb',g=>kur(g.scene),
 const $=i=>document.getElementById(i),bin=$('bin');
 $('ayar').onclick=()=>$('panel').hidden=!$('panel').hidden;
 for(const e of document.querySelectorAll('[data-a]')){const k=e.dataset.a;e.type==='checkbox'?e.checked=ay[k]:e.value=ay[k];
- e.oninput=()=>{ay[k]=e.type==='checkbox'?e.checked:e.type==='color'?e.value:+e.value;k==='renk'?boya():olcek()}}
+ e.oninput=()=>{ay[k]=e.type==='checkbox'?e.checked:e.type==='color'?e.value:+e.value;k==='renk'?boya():k==='geri'?selebul():(k==='boy'||k==='ters')&&olcek()}}
 $('parca').onchange=e=>{ay.parca=e.target.value;boya()};
-bin.onclick=()=>{binik=!binik;bin.textContent=binik?'Motordan in':'Motora bin';$('wh').hidden=$('ay').hidden=!binik;$('zipla').hidden=binik;
+bin.onclick=()=>{binik=!binik;bin.textContent=binik?'Motordan in':'Motora bin';$('wh').hidden=$('ay').hidden=!binik;$('zipla').hidden=binik;$('joy').hidden=binik;$('sur').hidden=!binik;$('bilgi').hidden=true;gir.x=gir.y=0;for(const k in tus)tus[k]=0;
  tekerAc=ayakta=false;mh=0;teker=0;yat.rotation.set(0,0,0);
  if(binik){ic.add(oyuncu);oyuncu.position.set(0,0,0);oyuncu.rotation.set(0,0,0)}
  else{scene.add(oyuncu);oyuncu.position.copy(motor.position).add(V(1,0,0).applyQuaternion(motor.quaternion));oyuncu.rotation.y=motor.rotation.y;govde.position.set(0,0,0);for(const k in B)B[k].o.quaternion.copy(B[k].rest)}};
+for(const e of document.querySelectorAll('[data-t]')){const t=e.dataset.t;e.onpointerdown=v=>{e.setPointerCapture(v.pointerId);tus[t]=1};e.onpointerup=e.onpointercancel=e.onlostpointercapture=()=>tus[t]=0;e.oncontextmenu=v=>v.preventDefault()}
 $('wh').onclick=()=>tekerAc=!tekerAc;$('ay').onclick=()=>ayakta=!ayakta;
 yukleyici.load('mt07.glb',g=>{mm=g.scene;ham=new T.Box3().setFromObject(mm).getSize(V());ic.add(mm);const ad=new Set();
  mm.traverse(o=>{if(/wheel|tyre|tire|teker/i.test(o.name)&&!tekerler.some(t=>{let u=o;while(u){if(u===t)return true;u=u.parent}}))tekerler.push(o);if(o.isMesh){o.castShadow=true;for(const m of [].concat(o.material))ad.add(m.name)}});
