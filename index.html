@@ -12,13 +12,14 @@ button{position:fixed;min-width:64px;height:64px;border:2px solid #fff;border-ra
 #gaz{right:14px;bottom:24px;height:110px}#fren{right:90px;bottom:24px}#el{right:90px;bottom:100px}
 #in{right:14px;top:14px}#yuz{right:90px;top:14px}
 #hiz{position:fixed;left:14px;top:14px;color:#14202b;font-size:28px}
+#joy{position:fixed;left:24px;bottom:24px;width:130px;height:130px;border-radius:50%;border:2px solid #fff;background:#14202b55;touch-action:none}#top{position:absolute;left:38px;top:38px;width:54px;height:54px;border-radius:50%;background:#fff}#yat{right:166px;bottom:24px}#tek{right:166px;bottom:100px}
 </style>
 </head>
 <body>
 <div id="hiz"></div>
 <button id="sol">◀</button><button id="sag">▶</button>
 <button id="gaz">GAZ</button><button id="fren">FREN</button><button id="el">EL FR.</button>
-<button id="in">İN / BİN</button><button id="yuz">YÜZ</button>
+<button id="yat">YAT</button><button id="tek">TEK</button><div id="joy"><div id="top"></div></div><button id="in">İN / BİN</button><button id="yuz">YÜZ</button>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;document.body.appendChild(R.domElement);
@@ -160,59 +161,108 @@ function havuz(n,geo,renk){return{i:0,l:Array.from({length:n},()=>{const m=new T
 const iz=havuz(600,new THREE.PlaneGeometry(.24,.55).rotateX(-Math.PI/2),0x111111),duman=havuz(80,new THREE.SphereGeometry(.22,8,6),0xeeeeee);
 const sira=h=>h.l[h.i++%h.l.length];
 
-const tus={};
-for(const id of['sol','sag','gaz','fren','el']){const b=document.getElementById(id);
+// Mahalle
+const engel=[];
+const yol=ekle(S,new THREE.PlaneGeometry(150,170),0x66656a,0,.001,170);yol.rotation.x=-Math.PI/2;yol.receiveShadow=true;yol.castShadow=false;
+function pencere(c){const k=document.createElement('canvas');k.width=128;k.height=256;const g=k.getContext('2d');g.fillStyle=c;g.fillRect(0,0,128,256);
+ for(let y=14;y<200;y+=48)for(let x=12;x<120;x+=40){g.fillStyle='#fff';g.fillRect(x-3,y-3,28,34);g.fillStyle='#2c4257';g.fillRect(x,y,22,28);g.fillStyle='#333';g.fillRect(x-5,y+32,32,4)}
+ g.fillStyle='#8a2f25';g.fillRect(0,206,128,14);g.fillStyle='#232a30';g.fillRect(14,222,100,34);g.fillStyle='#fff';g.font='bold 12px sans-serif';g.fillText(['BAKKAL','BERBER','FIRIN','KAHVE'][Math.random()*4|0],36,217);
+ return new THREE.MeshStandardMaterial({map:new THREE.CanvasTexture(k)})}
+const cephe=['#e8c9a0','#d9826a','#a9c1b0','#f0e6d2','#c7a3b5','#9db6cf'].map(pencere);
+for(let x=-48;x<=60;x+=27)for(let z=108;z<=240;z+=26){const h=9+Math.random()*7;kutu(S,13,h,12,cephe[Math.random()*6|0],x,h/2,z);kutu(S,13.6,.5,12.6,0xa8462f,x,h+.25,z);engel.push([x,z,7.3,6.8]);
+ sil(S,.15,3,0x5a3d28,x+10,1.5,z+9,8);top_(S,1.5,0x3f6b32,x+10,3.8,z+9)}
+
+// CG motor
+const cg=new THREE.Group(),cgG=new THREE.Group();cg.add(cgG);S.add(cg);cg.position.set(-4,0,2);
+const boru=(a,b,r,c)=>{const e=new THREE.LineCurve3(new THREE.Vector3(...a),new THREE.Vector3(...b));return ekle(cgG,new THREE.TubeGeometry(e,1,r,10),c)};
+const kirmizi=new THREE.MeshPhysicalMaterial({color:0xb3121b,metalness:.5,roughness:.25,clearcoat:1,envMap:env});
+const cgT=[.68,-.62].map(z=>{const t=new THREE.Group();t.position.set(0,.31,z);cgG.add(t);ekle(t,new THREE.TorusGeometry(.26,.055,12,36),SIYAH).rotation.y=Math.PI/2;
+ ekle(t,new THREE.TorusGeometry(.2,.015,8,36),krom).rotation.y=Math.PI/2;for(let i=0;i<9;i++)kutu(t,.008,.4,.008,krom,0,0,0).rotation.x=i*.35;sil(t,.05,.14,krom,0,0,0,12).rotation.z=Math.PI/2;return t});
+top_(cgG,.2,kirmizi,0,.76,.18).scale.set(.85,.7,1.45);
+kutu(cgG,.24,.09,.7,SIYAH,0,.76,-.32);top_(cgG,.13,kirmizi,0,.68,-.66).scale.set(.9,.6,1.5);
+kutu(cgG,.24,.26,.3,0x44474c,0,.42,.08);for(let i=0;i<5;i++)kutu(cgG,.3,.018,.3,krom,0,.34+i*.05,.1);
+for(const x of[-.1,.1]){boru([x,.31,.68],[x*.8,.98,.43],.025,krom);boru([x,.31,-.62],[x,.72,-.4],.022,krom);boru([x,.31,-.62],[x,.4,0],.025,SIYAH);
+ boru([0,1,.43],[x*3.4,1.06,.36],.018,SIYAH);top_(cgG,.06,krom,x*2.8,1.18,.38)}
+boru([.15,.35,.2],[.17,.3,-.85],.045,krom);boru([0,.45,.3],[0,.85,.35],.035,SIYAH);
+top_(cgG,.12,far,0,.93,.52);kutu(cgG,.1,.07,.05,0xdd1111,0,.72,-.86);
+
+// Kontroller
+const tus={},$=id=>document.getElementById(id);
+for(const id of['sol','sag','gaz','fren','el','yat','tek']){const b=$(id);
  b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);tus[id]=1};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>tus[id]=0}
-const klavye={ArrowLeft:'sol',ArrowRight:'sag',ArrowUp:'gaz',ArrowDown:'fren',Space:'el'};
+const klavye={ArrowLeft:'sol',ArrowRight:'sag',ArrowUp:'gaz',ArrowDown:'fren',Space:'el',KeyY:'yat',KeyT:'tek'};
 onkeydown=e=>{if(klavye[e.code]){tus[klavye[e.code]]=1;e.preventDefault()}if(e.code=='KeyF')inBin()};
 onkeyup=e=>{if(klavye[e.code])tus[klavye[e.code]]=0};
-let icinde=false,yuzModu=false,h=0,vx=0,vz=0,direksiyon=0,adim=0,yatis=0,dalis=0,oncekiHiz=0;
+let jx=0,jy=0,camY=0,camP=.3,surukle=null,bekle=0;
+const joy=$('joy'),top2=$('top');
+function joyH(e){const r=joy.getBoundingClientRect();let x=(e.clientX-r.left-65)/50,y=(e.clientY-r.top-65)/50;const l=Math.hypot(x,y);if(l>1){x/=l;y/=l}jx=x;jy=y;top2.style.transform=`translate(${x*45}px,${y*45}px)`}
+joy.onpointerdown=e=>{joy.setPointerCapture(e.pointerId);joyH(e)};joy.onpointermove=e=>{if(joy.hasPointerCapture(e.pointerId))joyH(e)};
+joy.onpointerup=joy.onpointercancel=()=>{jx=jy=0;top2.style.transform=''};
+const cv=R.domElement;
+cv.onpointerdown=e=>{surukle=[e.pointerId,e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{if(!surukle||surukle[0]!=e.pointerId)return;camY-=(e.clientX-surukle[1])*.007;camP=Math.max(0,Math.min(1.2,camP+(e.clientY-surukle[2])*.004));surukle=[e.pointerId,e.clientX,e.clientY];bekle=3};
+cv.onpointerup=cv.onpointercancel=()=>surukle=null;
+
+const arac=[{g:araba,h:0,v:0,y:0},{g:cg,h:0,v:0,y:0,motor:1}];
+let V=null,yuzModu=false,adim=0,direksiyon=0,teker=0,yatma=0;
 function inBin(){
- if(icinde){if(Math.hypot(vx,vz)>1)return;icinde=false;adam.visible=true;adam.position.set(araba.position.x+Math.cos(h)*1.7,0,araba.position.z-Math.sin(h)*1.7);adam.rotation.y=h}
- else if(adam.position.distanceTo(araba.position)<4){icinde=true;adam.visible=false;yuzModu=false}}
-document.getElementById('in').onclick=inBin;
-document.getElementById('yuz').onclick=()=>{if(!icinde)yuzModu=!yuzModu};
+ if(V){if(Math.abs(V.v)>1)return;S.add(adam);adam.position.set(V.g.position.x+Math.cos(V.h)*1.6,0,V.g.position.z-Math.sin(V.h)*1.6);adam.rotation.set(0,V.h,0);kafa.rotation.set(0,0,0);[...bacak,...kol].forEach(u=>u.rotation.x=0);adam.visible=true;V=null;return}
+ const a=arac.find(a=>adam.position.distanceTo(a.g.position)<3.5);if(!a)return;V=a;yuzModu=false;camY=0;
+ if(a.motor)a.g.add(adam);else adam.visible=false}
+$('in').onclick=inBin;$('yuz').onclick=()=>{if(!V){yuzModu=!yuzModu;camY=0}};
+const carp=(x,z)=>engel.some(e=>Math.abs(x-e[0])<e[2]&&Math.abs(z-e[1])<e[3]);
+function git(o,dx,dz){const x=Math.max(-72,Math.min(72,o.position.x+dx)),z=Math.max(-78,Math.min(252,o.position.z+dz));if(carp(x,z))return false;o.position.x=x;o.position.z=z;return true}
 
 const saat=new THREE.Clock(),hedef=new THREE.Vector3(),bak=new THREE.Vector3();C.position.set(6,3,7);
 function dongu(){
  requestAnimationFrame(dongu);
- const dt=Math.min(saat.getDelta(),.04),don=(tus.sol?1:0)-(tus.sag?1:0),g=icinde&&tus.gaz?1:0,f=icinde&&tus.fren?1:0,el=icinde&&tus.el;
- let fx=Math.sin(h),fz=Math.cos(h),ileri=vx*fx+vz*fz,yan=vx*fz-vz*fx;
- ileri+=(g*11-f*(ileri>.5?18:6))*dt;ileri*=1-(el?.9:.25)*dt;ileri=Math.max(-7,Math.min(32,ileri));
- yan*=Math.exp(-(el?1.2:7)*dt);
- direksiyon+=((icinde?don:0)*.55-direksiyon)*Math.min(1,dt*7);
- vx=fx*ileri+fz*yan;vz=fz*ileri-fx*yan;
- h+=direksiyon*Math.max(-1,Math.min(1,ileri/7))*(el?3.6:2.1)/(1+Math.abs(ileri)*.025)*dt;
- araba.position.x=Math.max(-70,Math.min(70,araba.position.x+vx*dt));araba.position.z=Math.max(-75,Math.min(75,araba.position.z+vz*dt));araba.rotation.y=h;
- const ivme=(ileri-oncekiHiz)/Math.max(dt,.001);oncekiHiz=ileri;
- yatis+=(direksiyon*ileri*.009-yatis)*dt*6;dalis+=(-ivme*.004-dalis)*dt*6;
- govde.rotation.set(dalis,0,yatis);govde.position.y=-.04+Math.sin(saat.elapsedTime*30)*.003*(icinde?1:0);
- const kayma=Math.abs(yan)>2.5||(el&&Math.abs(ileri)>4)||(g&&ileri>0&&ileri<5);
- for(const t of tekerler){
-  if(t.on)t.yon.rotation.y=direksiyon;
-  if(!(el&&!t.on))t.don.rotation.x+=(g&&ileri<5&&!t.on?30:ileri/.36)*dt;
-  if(kayma&&!t.on){const p=new THREE.Vector3(t.s*.8,.015,t.z).applyMatrix4(araba.matrixWorld);
-   const i=sira(iz);i.position.copy(p);i.rotation.y=Math.atan2(vx||fx,vz||fz);i.material.opacity=.55;
-   if(Math.random()<.5){const d=sira(duman);d.position.copy(p).y=.2;d.scale.setScalar(.6);d.material.opacity=.5}}
+ const dt=Math.min(saat.getDelta(),.04),t=saat.elapsedTime,don=(tus.sol?1:0)-(tus.sag?1:0);
+ const goster=(id,v)=>$(id).style.display=v?'':'none';
+ for(const i of['sol','sag','gaz','fren'])goster(i,V);goster('el',V&&!V.motor);goster('yat',V&&V.motor);goster('tek',V&&V.motor);goster('joy',!V);
+ let yazi='Araca yaklaş, BİN';
+ if(V){
+  const m=V.motor,g=tus.gaz?1:0,f=tus.fren?1:0,el=!m&&tus.el;
+  V.v+=(g*(tus.yat?14:10)-f*(V.v>.5?18:6))*dt;V.v*=1-(el?.9:tus.yat?.2:.3)*dt;V.v=Math.max(-6,Math.min(32,V.v));
+  direksiyon+=(don*.55-direksiyon)*Math.min(1,dt*7);
+  V.h+=direksiyon*Math.max(-1,Math.min(1,V.v/7))*(el?3.6:2.1)/(1+Math.abs(V.v)*.03)*dt;
+  const yon=el?V.h-direksiyon*Math.min(1,Math.abs(V.v)/12):V.h;
+  if(!git(V.g,Math.sin(yon)*V.v*dt,Math.cos(yon)*V.v*dt))V.v*=-.25;
+  V.g.rotation.y=V.h;V.g.updateMatrixWorld();
+  if(!m){govde.rotation.set(-(g-f)*.025,0,direksiyon*V.v*.009);govde.position.y=-.05;
+   for(const w of tekerler){if(w.on)w.yon.rotation.y=direksiyon;if(!(el&&!w.on))w.don.rotation.x+=V.v/.36*dt}}
+  else{
+   teker+=((tus.tek&&V.v>3?.6:0)-teker)*dt*4;yatma+=((tus.yat?1:0)-yatma)*dt*5;
+   cgG.rotation.set(-teker,0,-direksiyon*Math.min(1,V.v/12)*.9);
+   cgG.position.set(0,.31-.31*Math.cos(teker)+.62*Math.sin(teker),-.62+.62*Math.cos(teker)+.31*Math.sin(teker));
+   cgT.forEach(w=>w.rotation.x+=V.v/.31*dt);
+   const rx=.25+yatma*1.15-teker,hy=.84-yatma*.02;
+   adam.rotation.set(rx,0,cgG.rotation.z);
+   const p=new THREE.Vector3(0,hy,-.25-yatma*.1).applyEuler(cgG.rotation).add(cgG.position);
+   adam.position.copy(p).sub(new THREE.Vector3(0,.84,0).applyEuler(adam.rotation));
+   bacak.forEach(u=>u.rotation.x=(-1.15*(1-yatma)+1.35*yatma)-rx-teker);
+   kol.forEach(u=>u.rotation.x=-1.05+yatma*.2-rx);kafa.rotation.set(-rx*.75,0,0);
+  }
+  if(el&&Math.abs(V.v)>5)for(const w of tekerler)if(!w.on){const q=new THREE.Vector3(w.s*.8,.015,w.z).applyMatrix4(V.g.matrixWorld);
+   const i=sira(iz);i.position.copy(q);i.rotation.y=yon;i.material.opacity=.55;const d=sira(duman);d.position.copy(q).y=.2;d.scale.setScalar(.6);d.material.opacity=.4}
+  yazi=Math.round(Math.abs(V.v)*3.6)+' km/s';
+  bekle-=dt;if(bekle<0&&!surukle)camY*=1-dt*2;
+ }else{
+  const l=Math.hypot(jx,jy);let a=0;
+  if(l>.15){const yon=Math.atan2(-jx,-jy)+camY,hiz=l>.9?6.5:2.6;adam.rotation.y=yon;git(adam,Math.sin(yon)*hiz*dt,Math.cos(yon)*hiz*dt);adim+=dt*hiz*2.4;a=Math.sin(adim)*(l>.9?1.1:.6)}
+  bacak[0].rotation.x=a;bacak[1].rotation.x=-a;kol[0].rotation.x=-a;kol[1].rotation.x=a;
  }
  for(const d of duman.l)if(d.material.opacity>0){d.material.opacity-=dt*.5;d.scale.multiplyScalar(1+dt*1.6);d.position.y+=dt*.8}
- if(!icinde){
-  adam.rotation.y+=don*2.6*dt;const y=(tus.gaz?1:0)-(tus.fren?1:0);
-  adam.position.x+=Math.sin(adam.rotation.y)*y*3*dt;adam.position.z+=Math.cos(adam.rotation.y)*y*3*dt;
-  adim+=y*dt*8;const a=y?Math.sin(adim)*.7:0;
-  bacak[0].rotation.x=a;bacak[1].rotation.x=-a;kol[0].rotation.x=-a;kol[1].rotation.x=a;
-  kafa.rotation.y=y?0:Math.sin(saat.elapsedTime*.8)*(yuzModu?0:.35);
- }
- const o=icinde?araba:adam,a=icinde?h:adam.rotation.y,uz=icinde?7.5:4.5;
- if(yuzModu){hedef.set(o.position.x+Math.sin(a)*.85,1.75,o.position.z+Math.cos(a)*.95);bak.set(o.position.x,1.72,o.position.z)}
- else{hedef.set(o.position.x-Math.sin(a)*uz,icinde?3:2.6,o.position.z-Math.cos(a)*uz);bak.set(o.position.x,1.1,o.position.z)}
- C.position.lerp(hedef,1-Math.exp(-5*dt));C.lookAt(bak);
+ const o=V?V.g:adam,yaw=V?V.h+camY:(yuzModu?adam.rotation.y+camY:camY),uz=V?(V.motor?5:7.5):5;
+ if(yuzModu){hedef.set(o.position.x+Math.sin(yaw)*.85,1.75,o.position.z+Math.cos(yaw)*.85);bak.set(o.position.x,1.72,o.position.z)}
+ else{hedef.set(o.position.x-Math.sin(yaw)*uz*Math.cos(camP),1.2+uz*Math.sin(camP),o.position.z-Math.cos(yaw)*uz*Math.cos(camP));bak.set(o.position.x,1.1,o.position.z)}
+ C.position.lerp(hedef,1-Math.exp(-8*dt));C.lookAt(bak);
  gunes.position.set(o.position.x+8,15,o.position.z+6);gunes.target.position.copy(o.position);
- document.getElementById('hiz').textContent=icinde?Math.round(Math.abs(ileri)*3.6)+' km/s':'Arabaya yaklaş, BİN';
- const t=saat.elapsedTime;vapur.position.set(-120,Math.sin(t)*.15,((t*4+200)%400)-200);
+ $('hiz').textContent=yazi;
+ vapur.position.set(-120,Math.sin(t)*.15,((t*4+200)%400)-200);
  marti.forEach((m,i)=>{const q=t*.25+i*.9,r=14+i*3;m.position.set(-65+Math.cos(q)*r,11+i%4*2,Math.sin(q)*r);m.rotation.y=-q;m.children.forEach((k,j)=>k.rotation.z=(j?1:-1)*Math.sin(t*6+i)*.45)});
  R.render(S,C);
 }
+window.T={bin:i=>{const a=arac[i];adam.position.copy(a.g.position);inBin()},in:inBin,tus,yuz:()=>$('yuz').onclick(),cam:y=>{camY=y;bekle=99}};
 dongu();
 </script>
 </body>
