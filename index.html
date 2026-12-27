@@ -2,12 +2,11 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kapadokya ATV</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
-  body { display: flex; align-items: center; justify-content: center; }
-  canvas { display: block; max-width: 100%; max-height: 100%; aspect-ratio: 9 / 16; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; }
+  canvas { display: block; position: fixed; inset: 0; width: 100%; height: 100%; }
 </style>
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
@@ -17,17 +16,27 @@
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-const W = 1080, H = 1920;
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(1);
-renderer.setSize(W, H, false);
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9ecbe8);
 scene.fog = new THREE.Fog(0x9ecbe8, 60, 180);
-const camera = new THREE.PerspectiveCamera(65, W / H, 0.1, 300);
+const camera = new THREE.PerspectiveCamera(65, 9 / 16, 0.1, 300);
+// Dikeyde 1080x1920, yan ekranda 1920x1080 sınırında çiz
+function resize() {
+  const w = innerWidth, h = innerHeight, wide = w > h;
+  const ratio = Math.min(devicePixelRatio, (wide ? 1920 : 1080) / w);
+  renderer.setPixelRatio(ratio);
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.fov = wide ? 50 : 65;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
 
 scene.add(new THREE.HemisphereLight(0xffffff, 0x8a6242, 1.6));
 const sun = new THREE.DirectionalLight(0xfff0d0, 1.8);
@@ -70,17 +79,92 @@ const tiles = [0, 1, 2].map(i => {
   return m;
 });
 
-// Peri bacaları: vadi yamaçlarında koniler
-const chimneys = [];
-for (let i = 0; i < 80; i++) {
-  const side = i % 2 ? 1 : -1;
-  const h = 5 + Math.random() * 10;
-  const r = 1.2 + Math.random() * 2;
-  const x = side * (11 + Math.random() * 22), z = -Math.random() * LOOP;
-  const c = mesh(new THREE.ConeGeometry(r, h, 10), i % 3 ? 0xc9956b : 0xe0bd95, x, height(x, z) + h / 2 - 1, z);
-  mesh(new THREE.ConeGeometry(r * 0.45, h * 0.18, 10), 0x7a5c48, 0, h * 0.45, 0, c);
-  chimneys.push(c);
+// Value noise ve fbm
+const hash = (x, y, z) => { const n = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return n - Math.floor(n); };
+function noise(x, y, z) {
+  const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z);
+  const f = t => t * t * (3 - 2 * t), u = f(x - i), v = f(y - j), w = f(z - k), L = THREE.MathUtils.lerp;
+  const q = c => L(L(hash(i, j, c), hash(i + 1, j, c), u), L(hash(i, j + 1, c), hash(i + 1, j + 1, c), u), v);
+  return L(q(k), q(k + 1), w);
 }
+const fbm = (x, y, z) => noise(x, y, z) * 0.6 + noise(x * 2.3, y * 2.3, z * 2.3) * 0.28 + noise(x * 5, y * 5, z * 5) * 0.12;
+
+// Peri bacaları: aşınmış gövde, taş katmanları, bazalt şapka, mağara pencereleri
+const pink = new THREE.Color(0xd9968a), cream = new THREE.Color(0xead2ac), rose = new THREE.Color(0xc47f70);
+const rockMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+const basaltMat = new THREE.MeshLambertMaterial({ color: 0x3d3533, flatShading: true });
+const holeGeo = new THREE.SphereGeometry(1, 10, 8), holeMat = new THREE.MeshBasicMaterial({ color: 0x2a1712 });
+function chimney(h, r, seed) {
+  // açı a ve yükseklik oranı t için yarıçap
+  const radius = (a, t) => r * (1 - 0.62 * t + 0.18 * Math.pow(1 - t, 4)) *
+    (0.72 + 0.55 * fbm(Math.cos(a) * 1.8 + seed, t * h * 0.45, Math.sin(a) * 1.8));
+  const g = new THREE.CylinderGeometry(1, 1, h, 28, 36, true);
+  const p = g.attributes.position, cols = [];
+  for (let i = 0; i < p.count; i++) {
+    const t = p.getY(i) / h + 0.5, a = Math.atan2(p.getZ(i), p.getX(i)), R = radius(a, t);
+    p.setX(i, Math.cos(a) * R);
+    p.setZ(i, Math.sin(a) * R);
+    const band = noise(seed, t * h * 0.9 + fbm(Math.cos(a), t * 4, Math.sin(a) + seed) * 1.5, 0);
+    const col = (band < 0.4 ? rose : band < 0.6 ? pink : cream).clone().multiplyScalar(0.9 + 0.2 * fbm(a * 4, t * h * 3, seed));
+    cols.push(col.r, col.g, col.b);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  g.computeVertexNormals();
+  const group = new THREE.Group();
+  group.add(new THREE.Mesh(g, rockMat));
+  const top = radius(0, 1);
+  const capGeo = new THREE.ConeGeometry(top * 2.1, top * 2.6, 9, 3);
+  const q = capGeo.attributes.position;
+  for (let i = 0; i < q.count; i++) {
+    const k = 0.75 + 0.5 * noise(q.getX(i) * 2 + seed, q.getY(i) * 2, q.getZ(i) * 2);
+    q.setXYZ(i, q.getX(i) * k, q.getY(i), q.getZ(i) * k);
+  }
+  const cap = new THREE.Mesh(capGeo, basaltMat);
+  cap.position.y = h / 2 + top * 1.05;
+  group.add(cap);
+  return { group, radius };
+}
+const chimneys = [];
+for (let i = 0; i < 60; i++) {
+  const side = i % 2 ? 1 : -1;
+  const h = 6 + Math.random() * 10, r = 1.4 + Math.random() * 1.8;
+  const x = side * (11 + Math.random() * 20), z = -Math.random() * LOOP;
+  const { group, radius } = chimney(h, r, i * 7.3);
+  const face = Math.atan2(1, -side); // yola ve kameraya bakan yüz
+  const count = 2 + Math.floor(Math.random() * 4);
+  for (let n = 0; n < count; n++) {
+    const t = 0.18 + Math.random() * 0.45, a = face + (Math.random() - 0.5) * 1.3, R = radius(a, t);
+    const hole = new THREE.Mesh(holeGeo, holeMat);
+    hole.position.set(Math.cos(a) * R, (t - 0.5) * h, Math.sin(a) * R);
+    hole.rotation.y = Math.PI / 2 - a;
+    hole.scale.set(0.26, 0.42, 0.16);
+    group.add(hole);
+  }
+  group.position.set(x, height(x, z) + h / 2 - 1, z);
+  scene.add(group);
+  chimneys.push(group);
+}
+
+// Kuru ot ve taş: instancing, her zemin parçasında aynı dağılım
+const blades = [-0.5, -0.25, 0, 0.25, 0.5].map((lean, i) =>
+  new THREE.ConeGeometry(0.035, 0.55, 3).translate(0, 0.27, 0).rotateZ(lean).rotateY(i * 1.3));
+const dummy = new THREE.Object3D();
+function scatter(geometry, color, count, minX, maxX, size) {
+  const m = new THREE.InstancedMesh(geometry, new THREE.MeshLambertMaterial({ color, flatShading: true }), count);
+  for (let i = 0; i < count; i++) {
+    const x = (Math.random() < 0.5 ? -1 : 1) * (minX + Math.random() ** 1.5 * (maxX - minX));
+    const z = (Math.random() - 0.5) * LOOP;
+    dummy.position.set(x, height(x, z), z);
+    dummy.rotation.set(0, Math.random() * 6.28, 0);
+    dummy.scale.setScalar(size * (0.5 + Math.random()));
+    dummy.updateMatrix();
+    m.setMatrixAt(i, dummy.matrix);
+  }
+  for (const t of tiles) t.add(m.clone());
+}
+scatter(mergeGeometries(blades), 0xb9964f, 1400, 3.3, 28, 1);
+scatter(new THREE.DodecahedronGeometry(0.22), 0x8f7868, 500, 3, 28, 1);
+scatter(new THREE.DodecahedronGeometry(0.07), 0x8a6a52, 700, 0, 4, 1);
 
 // ATV ve sürücü: Blender'da modellenen GLB
 const atv = new THREE.Group();
