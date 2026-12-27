@@ -43,48 +43,211 @@ function boyutla(){
 addEventListener('resize', boyutla);
 boyutla();
 
-// Düz renkli kutu (ışık yok, o yüzden yansıma da yok)
-function kutu(g, y, d, renk, x=0, py=0, z=0, ebeveyn=sahne){
-  const m = new THREE.Mesh(new THREE.BoxGeometry(g,y,d), new THREE.MeshBasicMaterial({color:renk}));
+// ---- Kodla üretilen dokular ----
+cizici.outputEncoding = THREE.sRGBEncoding;
+let tohum = 7;
+const rs = () => (tohum = (tohum * 16807) % 2147483647) / 2147483647;
+const aniso = cizici.capabilities.getMaxAnisotropy();
+
+function tuval(w, h){ const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
+function doku(c, srgb){
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = aniso;
+  if (srgb) t.encoding = THREE.sRGBEncoding;
+  return t;
+}
+// Döşenebilir yumuşak gürültü
+function gurultu(n){
+  const g = Float32Array.from({length:n*n}, rs);
+  return (u, v) => {
+    const x = u*n, y = v*n, i = Math.floor(x), j = Math.floor(y);
+    let a = x-i, b = y-j; a = a*a*(3-2*a); b = b*b*(3-2*b);
+    const o = (p,q) => g[((q%n+n)%n)*n + (p%n+n)%n];
+    return (o(i,j)*(1-a)+o(i+1,j)*a)*(1-b) + (o(i,j+1)*(1-a)+o(i+1,j+1)*a)*b;
+  };
+}
+// f(u,v,x,y) -> [r,g,b,yükseklik,pürüz]; renk, normal ve roughness haritası çıkar
+function uret(w, h, guc, f){
+  const [rc,r] = tuval(w,h), [nc,n] = tuval(w,h), [pc,p] = tuval(w,h);
+  const ri = r.createImageData(w,h), ni = n.createImageData(w,h), pi = p.createImageData(w,h);
+  const yuk = new Float32Array(w*h);
+  for (let y=0;y<h;y++) for (let x=0;x<w;x++){
+    const [cr,cg,cb,z,pz] = f(x/w, y/h, x, y), i = y*w+x;
+    yuk[i] = z;
+    ri.data.set([cr,cg,cb,255], i*4);
+    pi.data.set([pz*255,pz*255,pz*255,255], i*4);
+  }
+  const al = (x,y) => yuk[((y+h)%h)*w + (x+w)%w];
+  for (let y=0;y<h;y++) for (let x=0;x<w;x++){
+    const dx = (al(x-1,y)-al(x+1,y))*guc, dy = (al(x,y+1)-al(x,y-1))*guc;
+    const l = Math.hypot(dx,dy,1);
+    ni.data.set([(dx/l+1)*127.5, (dy/l+1)*127.5, (1/l+1)*127.5, 255], (y*w+x)*4);
+  }
+  r.putImageData(ri,0,0); n.putImageData(ni,0,0); p.putImageData(pi,0,0);
+  return { renk: rc, map: doku(rc,true), normalMap: doku(nc), roughnessMap: doku(pc) };
+}
+const g1 = gurultu(8), g2 = gurultu(32), g3 = gurultu(128);
+
+// Tuğla 19 x 5 cm + 1 cm derz; doku 1,2 x 0,96 m (6 tuğla, 16 sıra)
+const tonlar = Array.from({length:96}, () => 0.8 + rs()*0.35);
+const tugla = uret(512, 512, 3, (u,v) => {
+  const sira = Math.floor(v*16), k = u*6 + (sira%2)*0.5;
+  const fx = (k%1)*20, fy = ((v*16)%1)*6, n = g3(u,v);
+  if (fx < 1 || fy < 1) return [178+n*30, 172+n*30, 160+n*30, n*0.4, 0.97];
+  const t = tonlar[sira*6 + Math.floor(k)%6] * (0.9 + g2(u,v)*0.2);
+  const kenar = Math.min(1, (fx-1)/0.8, (20-fx)/0.8, (fy-1)/0.8, (6-fy)/0.8);
+  return [160*t, 76*t, 54*t, 1.2 + kenar*0.8 + n*0.6, 0.78 + n*0.18];
+});
+
+const siva = uret(512, 512, 2.5, (u,v) => {
+  const k = g1(u,v), n = g3(u,v), c = 222 + k*26 + n*8;
+  return [c, c, c-4, n*0.9 + g2(u,v)*0.8, 0.86 + k*0.12];
+});
+
+// Asfalt: 11 m genişlik x 20 m; yamalar ve çatlaklar maske olarak çizilir
+const [maske, mx] = tuval(512, 1024);
+mx.fillStyle = '#000'; mx.fillRect(0,0,512,1024);
+mx.fillStyle = '#f00';
+for (const [x,y,w,h] of [[60,120,110,170],[300,470,150,100],[190,760,90,200],[380,880,80,60]]) mx.fillRect(x,y,w,h);
+mx.globalCompositeOperation = 'lighter';
+mx.strokeStyle = '#0f0';
+function catlak(x,y,aci,boy,kalin){
+  mx.lineWidth = kalin; mx.beginPath(); mx.moveTo(x,y);
+  for (let i=0;i<boy;i++){
+    aci += (rs()-0.5)*0.9; x += Math.cos(aci)*9; y += Math.sin(aci)*9; mx.lineTo(x,y);
+  }
+  mx.stroke();
+  if (kalin > 1.5) catlak(x - Math.cos(aci)*27, y - Math.sin(aci)*27, aci+1.1, boy>>1, kalin*0.6);
+}
+for (let i=0;i<11;i++) catlak(40+rs()*430, 60+rs()*800, rs()*6.3, 8+rs()*14, 2.4);
+const md = mx.getImageData(0,0,512,1024).data;
+const asfalt = uret(512, 1024, 2, (u,v,x,y) => {
+  const i = (y*512+x)*4, yama = md[i] > 100, yarik = md[i+1] / 255, tane = rs();
+  let c = (yama ? 50 : 80) + tane*(yama ? 22 : 38) + g1(u,v*2)*18 - yarik*55;
+  return [c, c+1, c+4, tane*(yama ? 0.5 : 1.1) + (yama ? 0.9 : 0) - yarik*2.5,
+          yama ? 0.72 + tane*0.1 : 0.88 + tane*0.12];
+});
+
+// Kaldırım: 3 x 3 m, 50 cm'lik karolar
+const karo = Array.from({length:36}, () => 0.9 + rs()*0.18);
+const kaldirim = uret(384, 384, 2.5, (u,v,x,y) => {
+  const n = g3(u,v);
+  if (x%64 < 2 || y%64 < 2) return [105,102,98, 0, 1];
+  const c = (172 + n*30) * karo[(y>>6)*6 + (x>>6)];
+  return [c, c-2, c-7, 1.6 + n*0.6, 0.8 + n*0.15];
+});
+
+// Kaporta: beyaz taban (sarı malzemeden gelir), altta biraz daha çok toz
+const kaporta = uret(256, 256, 0.35, (u,v) => {
+  const toz = Math.max(0, g2(u,v)*0.6 + g3(u,v)*0.4 - 0.45) * (0.25 + v*v);
+  return [255 - toz*55, 255 - toz*75, 255 - toz*110, g3(u,v), 0.28 + toz*0.9];
+});
+
+// ---- Malzemeler ve kutular ----
+function malzeme(d, ek){
+  return new THREE.MeshStandardMaterial(Object.assign(
+    {map:d.map, normalMap:d.normalMap, roughnessMap:d.roughnessMap, roughness:1}, ek));
+}
+const duz = {};
+const duzMalzeme = (renk, r=0.85) => duz[renk] || (duz[renk] = new THREE.MeshStandardMaterial({color:new THREE.Color(renk).convertSRGBToLinear(), roughness:r}));
+
+// karo verilirse UV'ler metre cinsinden döşenir: gerçek ölçek korunur
+function kutu(g, y, d, mal, x=0, py=0, z=0, ebeveyn=sahne, karoBoy){
+  const geo = new THREE.BoxGeometry(g,y,d);
+  if (karoBoy) {
+    const uv = geo.attributes.uv, olcu = [[d,y],[d,y],[g,d],[g,d],[g,y],[g,y]];
+    for (let i=0;i<uv.count;i++){
+      const [a,b] = olcu[i>>2];
+      uv.setXY(i, uv.getX(i)*a/karoBoy[0], uv.getY(i)*b/karoBoy[1]);
+    }
+  }
+  const m = new THREE.Mesh(geo, typeof mal === 'number' ? duzMalzeme(mal) : mal);
   m.position.set(x,py,z);
   ebeveyn.add(m);
   return m;
 }
 
-// Zemin, yol, kaldırımlar
-kutu(200, 0.1, 400, 0x6fae5a, 0, -0.2, -150);
-kutu(11, 0.1, 400, 0x44474d, 0, -0.1, -150);
-for (const x of [-7, 7]) kutu(3, 0.3, 400, 0xb9b9b9, x, 0, -150);
-for (const x of [-5.2, 5.2]) kutu(0.15, 0.02, 400, 0xffffff, x, -0.04, -150);
+// ---- Bulutlu gündüz ışığı ----
+sahne.background.set(0xc3ccd3);
+sahne.fog.color.set(0xc3ccd3).convertSRGBToLinear();
+sahne.add(new THREE.HemisphereLight(0xe6eef7, 0x77736a, 0.95));
+const gunes = new THREE.DirectionalLight(0xffffff, 0.35);
+gunes.position.set(-4, 10, 6);
+sahne.add(gunes);
+
+// Yumuşak dip gölgesi
+function golge(g, d, x, z, ebeveyn, y, koyu){
+  const pay = 1.6, S = 128, [c,k] = tuval(S,S);
+  const W = g+pay, D = d+pay;
+  k.shadowColor = `rgba(0,0,0,${koyu})`;
+  k.shadowBlur = S*0.16; k.shadowOffsetX = S*2;
+  k.fillRect(S*(pay/2)/W - S*2, S*(pay/2)/D, S*g/W, S*d/D);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(W,D), new THREE.MeshBasicMaterial(
+    {map:new THREE.CanvasTexture(c), transparent:true, depthWrite:false}));
+  m.rotation.x = -Math.PI/2; m.position.set(x,y,z); ebeveyn.add(m);
+  return m;
+}
+
+// ---- Zemin, yol, kaldırımlar ----
+const kayan = [];   // dokusu akan yüzeyler: [malzeme, karonun metre boyu]
+function serilen(g, x, y, d, tekrarX, boy){
+  for (const t of [d.map, d.normalMap, d.roughnessMap]) t.repeat.set(tekrarX, 400/boy);
+  const mal = malzeme(d);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(g, 400), mal);
+  m.rotation.x = -Math.PI/2; m.position.set(x,y,-150); sahne.add(m);
+  kayan.push([mal, boy]);
+}
+kutu(200, 0.1, 400, 0x6f8f5c, 0, -0.2, -150);
+serilen(11, 0, -0.05, asfalt, 1, 20);
+serilen(3, -7, 0.15, kaldirim, 1, 3);
+// sağ kaldırım aynı dokuları paylaşır
+{
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(3,400), kayan[1][0]);
+  m.rotation.x = -Math.PI/2; m.position.set(7,0.15,-150); sahne.add(m);
+}
+for (const x of [-5.5, 5.5]) kutu(0.16, 0.2, 400, 0x9a9893, x, 0.05, -150);  // bordür
+for (const x of [-5.2, 5.2]) kutu(0.15, 0.02, 400, 0xd8d8d2, x, -0.04, -150);
 
 // Akan nesneler: şerit çizgileri ve binalar
 const UZUNLUK = 200;
 const akan = [];
 for (let i = 0; i < 25; i++)
   for (const x of [-1.75, 1.75])
-    akan.push(kutu(0.18, 0.02, 4, 0xffffff, x, -0.04, -i * 8));
+    akan.push(kutu(0.18, 0.02, 4, 0xd8d8d2, x, -0.04, -i * 8));
 
 const renkler = [0xd9776a, 0xe8c56b, 0x7d9cc4, 0xb48ac0, 0x8fbf9f, 0xe0e0d6];
+const sivalar = renkler.map(c => malzeme(siva, {color: new THREE.Color(c).convertSRGBToLinear()}));
+const tuglaMal = malzeme(tugla);
+const cam = new THREE.MeshStandardMaterial({color:new THREE.Color(0x33475b).convertSRGBToLinear(), roughness:0.2, metalness:0.3});
 for (let i = 0; i < 20; i++)
   for (const yan of [-1, 1]) {
     const boy = 4 + Math.random() * 10;
-    const b = kutu(6, boy, 8, renkler[Math.random()*renkler.length|0], yan*12, boy/2 - 0.1, -i*10);
+    const tuglali = (i + (yan > 0)) % 2 === 0;
+    const b = kutu(6, boy, 8, tuglali ? tuglaMal : sivalar[Math.random()*sivalar.length|0],
+                   yan*12, boy/2 - 0.1, -i*10, sahne, tuglali ? [1.2, 0.96] : [3, 3]);
     for (let k = 2; k < boy - 1; k += 2.5)   // pencereler
-      kutu(0.1, 1, 6, 0x33475b, -yan*3, k - boy/2, 0, b);
+      kutu(0.1, 1, 6, cam, -yan*3, k - boy/2, 0, b);
+    golge(6, 8, 0, 0, b, -0.14 - b.position.y, 0.6);
     akan.push(b);
   }
 
-// Taksi
+// ---- Taksi ----
 const taksi = new THREE.Group();
 sahne.add(taksi);
-kutu(2.2, 0.7, 4, 0xffd21f, 0, 0.75, 0, taksi);
-kutu(1.9, 0.7, 2, 0xffd21f, 0, 1.45, 0.2, taksi);
-kutu(1.92, 0.4, 1.7, 0x33475b, 0, 1.5, 0.2, taksi);
-kutu(1.6, 0.4, 2.02, 0x33475b, 0, 1.5, 0.2, taksi);
-kutu(0.8, 0.3, 0.4, 0xffffff, 0, 1.95, 0.2, taksi);   // tabela
+const boya = new THREE.MeshPhysicalMaterial({
+  color: new THREE.Color(0xffd000).convertSRGBToLinear(), emissive: 0x0a0600,
+  map: kaporta.map, normalMap: kaporta.normalMap, roughnessMap: kaporta.roughnessMap,
+  roughness: 1, clearcoat: 0.5, clearcoatRoughness: 0.25});
+kutu(2.2, 0.7, 4, boya, 0, 0.75, 0, taksi);
+kutu(1.9, 0.7, 2, boya, 0, 1.45, 0.2, taksi);
+kutu(1.92, 0.4, 1.7, cam, 0, 1.5, 0.2, taksi);
+kutu(1.6, 0.4, 2.02, cam, 0, 1.5, 0.2, taksi);
+kutu(0.8, 0.3, 0.4, 0xf4f4f0, 0, 1.95, 0.2, taksi);   // tabela
 for (const x of [-0.75, 0.75]) kutu(0.45, 0.2, 0.05, 0xe0302a, x, 0.85, 2.01, taksi);
 for (const x of [-1.1, 1.1])
   for (const z of [-1.3, 1.3]) kutu(0.35, 0.8, 0.8, 0x1b1b1b, x, 0.4, z, taksi);
+golge(2.4, 4.1, 0, 0, taksi, -0.01, 0.8);
 
 // Kontroller
 const SERIT = 3.5;
@@ -114,6 +277,9 @@ function dongu(simdi){
   once = simdi;
   if (basili.ArrowUp)   hiz = Math.min(180, hiz + 45 * dt);
   if (basili.ArrowDown) hiz = Math.max(0, hiz - 70 * dt);
+  for (const [m, boy] of kayan)
+    for (const t of [m.map, m.normalMap, m.roughnessMap])
+      t.offset.y = (t.offset.y + hiz / 3.6 * dt / boy) % 1;
   for (const n of akan) {
     n.position.z += hiz / 3.6 * dt;
     if (n.position.z > 20) n.position.z -= UZUNLUK;
