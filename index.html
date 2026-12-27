@@ -24,6 +24,8 @@ button,.btn{font:inherit;font-weight:600;display:block;width:100%;text-align:cen
 button:disabled{opacity:.4}
 :focus-visible{outline:3px solid var(--hi);outline-offset:2px}
 small{display:block;opacity:.75}
+[hidden]{display:none!important}
+input[type=password]{width:100%;font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px;margin:8px 0}
 @media(max-width:760px){body{display:block;height:auto}#view{height:55vh}aside{border-left:0}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
@@ -52,13 +54,11 @@ small{display:block;opacity:.75}
   <input id="name" type="text" placeholder="Yeni dosya adı" aria-label="Yeni dosya adı">
   <button id="save" disabled>GLB olarak indir</button>
 
-  <h2>Görselden 3D</h2>
-  <small>Kabartma: parlak yerler yükselir. Logo, harita ve madalyon için uygundur, tam 3D üretmez. Tarayıcında çalışır.</small>
-  <label>Kabartma yüksekliği <input id="depth" type="range" min=".05" max=".6" step=".05" value=".2"></label>
-  <label class="btn">Görselden kabartma yap<input id="img" type="file" accept="image/*" hidden></label>
-  <small>Tam 3D için ücretsiz yapay zekâ siteleri (kota ve sıra olabilir). Çıkan GLB'yi buraya bırak.</small>
-  <a class="btn" target="_blank" rel="noopener" href="https://huggingface.co/spaces/tencent/Hunyuan3D-2.1">Hunyuan3D'yi aç</a>
-  <a class="btn" target="_blank" rel="noopener" href="https://huggingface.co/spaces/trellis-community/TRELLIS">TRELLIS'i aç</a>
+  <h2>Fotoğraftan 3D</h2>
+  <small>Tam boy, tek kişi ve sade arka planlı fotoğraf en iyi sonucu verir. Fotoğraf Hugging Face sunucusuna gönderilir. Birkaç dakika sürebilir.</small>
+  <input id="token" type="password" placeholder="Hugging Face anahtarı (isteğe bağlı)" aria-label="Hugging Face anahtarı">
+  <small>Ücretsiz kota biterse huggingface.co/settings/tokens adresinden "Read" anahtarı alıp buraya yapıştır. Anahtarı koda yazma.</small>
+  <label class="btn">Fotoğraf seç ve 3D yap<input id="img" type="file" accept="image/*" hidden></label>
 </aside>
 
 <script type="module">
@@ -167,29 +167,43 @@ async function load(file){
   }catch(e){say('Açılamadı: '+e.message+(ext==='gltf'?' (tek dosyalık GLB kullan)':''))}
 }
 
-async function relief(file){
-  if(!file)return;
-  say('Kabartma hazırlanıyor…');
+let busy=false;
+try{$('token').value=localStorage.getItem('hf')||''}catch{}
+async function make3d(file){
+  if(!file||busy)return;
+  busy=true;$('img').disabled=true;
+  const start=Date.now();let step='Servise bağlanılıyor';
+  const tick=setInterval(()=>say(`${step}… ${Math.round((Date.now()-start)/1000)} sn`),1000);
   try{
-    const bmp=await createImageBitmap(file);
-    const k=Math.min(1,768/Math.max(bmp.width,bmp.height));
-    const cv=document.createElement('canvas');
-    cv.width=Math.round(bmp.width*k);cv.height=Math.round(bmp.height*k);
-    const ctx=cv.getContext('2d');ctx.drawImage(bmp,0,0,cv.width,cv.height);
-    const px=ctx.getImageData(0,0,cv.width,cv.height).data;
-    const a=cv.width/cv.height, w=a>1?2:2*a, h=a>1?2/a:2;
-    const g=new THREE.PlaneGeometry(w,h,200,200), p=g.attributes.position, uv=g.attributes.uv;
-    for(let i=0;i<p.count;i++){
-      const x=Math.round(uv.getX(i)*(cv.width-1)), y=Math.round((1-uv.getY(i))*(cv.height-1));
-      const j=(y*cv.width+x)*4;
-      p.setZ(i,(px[j]*.3+px[j+1]*.59+px[j+2]*.11)/255*(px[j+3]/255)*+$('depth').value);
+    const token=$('token').value.trim();
+    try{localStorage.setItem('hf',token)}catch{}
+    const {Client,handle_file}=await import('https://cdn.jsdelivr.net/npm/@gradio/client@1.15.3/+esm');
+    const app=await Client.connect('tencent/Hunyuan3D-2',token?{hf_token:token}:{});
+    const args={image:handle_file(file),steps:30,guidance_scale:5,seed:1234,octree_resolution:256,check_box_rembg:true,num_chunks:8000,randomize_seed:true};
+    const url=f=>f?.url||f?.value?.url;
+    let link, plain=false;
+    step='3D model ve kaplama üretiliyor';
+    try{link=url((await app.predict('/generation_all',args)).data[1])}
+    catch(e){
+      if(/quota/i.test(e.message))throw e;
+      step='Kaplama olmadı, renksiz model üretiliyor';plain=true;
+      link=url((await app.predict('/shape_generation',args)).data[0]);
     }
-    g.computeVertexNormals();
-    const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;
-    show(new THREE.Mesh(g,new THREE.MeshStandardMaterial({map:tex,side:THREE.DoubleSide})));
-    $('name').value=file.name.replace(/\.[^.]+$/,'')+'-kabartma';
-    say('');
-  }catch(e){say('Görsel okunamadı. PNG veya JPG dene.')}
+    if(!link)throw new Error('Servis model döndürmedi');
+    step='Model indiriliyor';
+    const res=await fetch(link);
+    if(!res.ok)throw new Error('İndirme hatası '+res.status);
+    const r=await gltf.parseAsync(await res.arrayBuffer(),'');
+    clearInterval(tick);
+    show(r.scene,r.animations);
+    $('name').value=file.name.replace(/\.[^.]+$/,'')+'-3d';
+    say(plain?'Renksiz model hazır':'Model hazır');
+  }catch(e){
+    clearInterval(tick);
+    const m=e?.message||String(e);
+    say(/quota/i.test(m)?'Ücretsiz kota doldu. Anahtar ekle veya sonra dene.':'3D üretilemedi: '+m);
+  }
+  busy=false;$('img').disabled=false;
 }
 
 $('save').onclick=()=>{
@@ -205,14 +219,14 @@ $('save').onclick=()=>{
 };
 
 $('file').onchange=e=>{load(e.target.files[0]);e.target.value=''};
-$('img').onchange=e=>{relief(e.target.files[0]);e.target.value=''};
+$('img').onchange=e=>{make3d(e.target.files[0]);e.target.value=''};
 for(const id of ['scale','zup','center','smooth','paint','color','metal','rough'])
   $(id).oninput=()=>{apply();if(['scale','zup','center'].includes(id))frame()};
 addEventListener('dragover',e=>e.preventDefault());
 addEventListener('drop',e=>{
   e.preventDefault();
   const f=e.dataTransfer.files[0];
-  if(f)f.type.startsWith('image/')?relief(f):load(f);
+  if(f)f.type.startsWith('image/')?make3d(f):load(f);
 });
 </script>
 </body>
