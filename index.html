@@ -37,6 +37,7 @@ input[type=password]{width:100%;font:inherit;padding:8px;border:1px solid var(--
 </main>
 <aside>
   <h1>Model Atölyesi</h1>
+  <small>Sürüm 5</small>
   <label class="btn">Dosya seç<input id="file" type="file" accept=".glb,.gltf,.stl" hidden></label>
   <small id="info"></small>
 
@@ -349,6 +350,7 @@ function buildRig(source,hipK,shK,flip){
         if(s.type==='l'&&v.y>hipY*1.04)continue;
         if(s.type==='h'&&(v.y<shY-H*.01||Math.abs(v.x)>shX))continue;
         s.line.closestPointToPoint(v,true,q);
+        if(s.type==='a'&&v.distanceTo(q)>H*.075)continue;
         near.push([s.i,1/Math.pow(v.distanceTo(q)+H*.004,6)]);
       }
       if(!near.length)near.push([0,1]);
@@ -386,20 +388,30 @@ function makeClips(H,hipY,rest){
       ...names.map(n=>new THREE.QuaternionKeyframeTrack(`b_${n}.quaternion`,times,rot[n])),
       new THREE.VectorKeyframeTrack('b_hips.position',times,move)]);
   }
-  const gait=(leg,knee,arm,elbow,lean,bob)=>(p,t,a)=>{
+  // bacak ileri giderken karşı kol ileri; kalça ve göğüs ters yönde döner
+  const gait=(g)=>(p,t,a)=>{
     for(const [k,o] of [['L',0],['R',PI]]){
-      p['thigh'+k]=[-leg*sin(a+o),0,0];
-      p['shin'+k]=[knee*max(0,cos(a+o))+.05,0,0];
-      p['arm'+k]=[arm*sin(a+o),0,0];
-      p['fore'+k]=[-elbow,0,0];
+      const u=a+o, th=-g.leg*sin(u)-g.lift;
+      const kn=g.knee*max(0,cos(u))**2+g.soft*max(0,sin(u))*max(0,-cos(u))+.06;
+      p['thigh'+k]=[th,0,0];
+      p['shin'+k]=[kn,0,0];
+      p['foot'+k]=[-(th+kn)*.7+.25*max(0,-sin(u))*max(0,cos(u)),0,0];
+      p['arm'+k]=[g.arm*sin(u),0,0];
+      p['fore'+k]=[-g.elbow-g.flex*max(0,-sin(u)),0,0];
+      p['hand'+k]=[-.1,0,0];
     }
-    p.spine=[lean,.08*sin(a),0];p.y=bob*(abs(cos(a))-1);
+    const sw=sin(a);
+    p.hips=[0,-g.twist*sw,.03*cos(a)];
+    p.spine=[g.lean,g.twist*.8*sw,-.02*cos(a)];
+    p.chest=[0,g.twist*.9*sw,-.01*cos(a)];
+    p.head=[-g.lean*.7,-g.twist*.7*sw,0];
+    p.y=g.bob*(cos(a)**2-.7);
   };
   const legs=(p,hip,knee)=>{for(const k of 'LR'){p['thigh'+k]=[-hip,0,0];p['shin'+k]=[knee,0,0];p['foot'+k]=[hip-knee,0,0]}};
   return [
     clip('Bekle',3,(p,t,a)=>{p.chest=[.025*sin(a),0,0];p.head=[0,.12*sin(a),0];p.armL=p.armR=[.03*sin(a),0,0];p.foreL=p.foreR=[-.15,0,0]}),
-    clip('Yürü',1.1,gait(.5,.8,.4,.25,.05,.02)),
-    clip('Koş',.7,gait(.9,1.6,.9,1.5,.25,.045)),
+    clip('Yürü',1.1,gait({leg:.45,lift:.02,knee:1,soft:.35,arm:.45,elbow:.2,flex:.35,twist:.08,lean:.05,bob:.03})),
+    clip('Koş',.7,gait({leg:.75,lift:.25,knee:1.7,soft:.5,arm:.9,elbow:1.35,flex:.4,twist:.14,lean:.22,bob:-.06})),
     clip('Zıpla',1.3,(p,t)=>{
       const air=t>.3&&t<.75?sin((t-.3)/.45*PI):0, cr=t<.3?sin(t/.3*PI):t>.75?sin((t-.75)/.25*PI):0;
       legs(p,.8*cr+.4*air,1.5*cr+.8*air);p.y=-.12*cr+.22*air;p.spine=[.35*cr,0,0];
