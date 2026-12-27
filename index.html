@@ -3479,11 +3479,12 @@ let tm; const say = t => { $('msg2').textContent = t; $('msg2').hidden = false; 
 const spot = (x,z,name) => { const m = new THREE.Mesh(new THREE.TorusGeometry(2,0.22,8,32).rotateX(Math.PI/2), new THREE.MeshBasicMaterial({color:0x22c55e})); m.position.set(x, groundAt(x,z)+0.25, z); scene.add(m);
   const l = label(name); l.position.set(x,4.5,z); l.scale.multiplyScalar(2.4); scene.add(l); return {x,z,name,m,l}; };
 const cafes = [[60,90,'Çınar Kahvehanesi',500],[240,-150,'Balat Kıraathanesi',600],[-120,210,'Hacı Usta Kahvesi',700]].map(([x,z,n,u]) => Object.assign(spot(x,z,n),{u}));
-const hosp = spot(120,30,'DEVLET HASTANESİ');
+const hosps = [[120,30,'KADIKÖY'],[-120,-120,'BALAT'],[240,210,'ÜSKÜDAR']].map(([x,z,n]) => spot(x,z,n+' DEVLET HASTANESİ'));
 const drop = spot(0,0,'TESLİMAT'); drop.m.visible = drop.l.visible = false;
 
 $('act').onclick = () => {
   if (!near) return;
+  if (near.f) return gallery(near);
   if (near === drop){ P.para += job.pay; say(`Teslim edildi: +${job.pay} TL`); job = null; drop.m.visible = drop.l.visible = false; return; }
   if (job){ if (confirm('Yemek ve çay: 100 TL. Alınsın mı?') && (P.para >= 100 || rich())){ P.para -= 100; P.tok = P.su = 100; } return; }
   const x = 60*(Math.floor(Math.random()*9)-3), z = Math.floor(Math.random()*400)-200, d = Math.round(Math.hypot(x-near.x, z-near.z)), pay = near.u + d*2;
@@ -3510,11 +3511,12 @@ setInterval(() => {
   if (P.can <= 0 && !crash){
     P.can = 100; P.tok = P.su = 70; if (!rich()) P.para = Math.max(0,P.para-200);
     if (riding || driving) $('mount').click();
+    const hosp = hosps.reduce((a,b) => Math.hypot(p.x-a.x,p.z-a.z) < Math.hypot(p.x-b.x,p.z-b.z) ? a : b);
     rider.position.set(hosp.x, groundAt(hosp.x,hosp.z), hosp.z); bike.position.set(hosp.x+2.5, groundAt(hosp.x,hosp.z), hosp.z); bikeDown = false;
     say('Devlet Hastanesi’nde uyandın. Motorun kapıda.'); }
-  near = [...cafes, ...(job ? [drop] : [])].find(c => Math.hypot(p.x-c.x, p.z-c.z) < 4) || null;
+  near = [...cafes, ...gals, ...(job ? [drop] : [])].find(c => Math.hypot(p.x-c.x, p.z-c.z) < 4) || null;
   $('act').hidden = !near;
-  if (near) $('act').textContent = near === drop ? 'Paketi teslim et' : job ? 'Yemek ye, çay iç' : 'Görev al';
+  if (near) $('act').textContent = near === drop ? 'Paketi teslim et' : near.f !== undefined ? 'Galeriye bak' : job ? 'Yemek ye, çay iç' : 'Görev al';
   const t = String(P.dk/60|0).padStart(2,'0') + ':' + String(P.dk%60).padStart(2,'0');
   $('st').innerHTML = `${rich() ? '∞' : P.para} TL<br>Can ${Math.round(P.can)}  Tokluk ${Math.round(P.tok)}  Su ${Math.round(P.su)}<br>Gün ${P.gun}, saat ${t}` + (job ? `<br>Teslimat ${Math.round(Math.hypot(p.x-drop.x,p.z-drop.z))} m` : '');
   if (++ticks % 10 === 0) store.set('p:'+user, P);
@@ -3525,6 +3527,77 @@ if (rich()){
   b.onclick = () => { const n = (prompt('Oyuncu adı')||'').trim(), v = +prompt('Miktar (TL)'), d = store.get('p:'+n);
     if (d && v > 0){ d.para += v; store.set('p:'+n, d); say('Para gönderildi'); } else say('Bu cihazda böyle bir oyuncu yok'); };
 }
+
+// ---------- Galeriler ve araç sahipliği ----------
+P.owned ||= ['volta'];
+const owns = k => rich() || P.owned.includes(k);
+const VEH = [...BIKES.filter(k => k !== 'volta').map(k => [k, NICE[k] || k.toUpperCase(), k.startsWith('modifiyeli') ? 5000 : k === 'vsx' ? 3500 : 8000]),
+  ...CARS.map(f => { const k = f === 'car.glb' ? 'car' : f.slice(0,-4); return [k, k === 'car' ? 'Renault Clio' : NICE[k] || k, 10000]; })];
+const gals = [[60,-60,'Yıldız Galeri',0],[-60,120,'Boğaz Oto',100],[180,120,'Halk Galeri (EN UCUZ)',200]].map(([x,z,n,f]) => Object.assign(spot(x,z,n),{f}));
+const panel = (title, rows) => { const d = $('pop'); d.innerHTML = `<b>${title}</b>`; d.hidden = false;
+  for (const [t,fn] of [...rows, ['Kapat', () => {}]]){ const b = document.createElement('button'); b.textContent = t; b.onclick = () => { d.hidden = true; fn(); }; d.append(b); } };
+document.body.insertAdjacentHTML('beforeend', `<style>#pop{position:fixed;inset:12% 8%;overflow:auto;z-index:20;background:#101820f5;color:#fff;border-top:3px solid #d8a23a;border-radius:10px;padding:14px;font:600 15px system-ui}
+#pop[hidden]{display:none}#pop button{display:block;width:100%;margin-top:8px;padding:11px;border:0;border-radius:7px;background:#26384a;color:#fff;font:inherit;text-align:left}</style><div id="pop" hidden></div>`);
+function gallery(g){ panel(g.name, VEH.map(([k,n,price]) => [`${n}: ${owns(k) ? 'sende var' : price-g.f+' TL'}`, () => {
+  if (owns(k)) return say('Araç menüsünden çağırabilirsin');
+  if (P.para < price-g.f) return say('Paran yetmiyor');
+  P.para -= price-g.f; P.owned.push(k); store.set('p:'+user, P); say(n+' alındı. Araç menüsünden çağır.'); }])); }
+const oldCard = card;
+card = (text, fn) => { const v = VEH.find(v => v[1] === text); return v && !owns(v[0]) ? oldCard(text+' (galeriden al)', () => say('Önce galeriden satın al')) : oldCard(text, fn); };
+
+// ---------- Ev ----------
+const HX = XMAX+100, room = [], deco = (color,x,y,z,w,h,d,solid) => { const m = new THREE.Mesh(BOX, std(color)); m.scale.set(w,h,d); m.position.set(HX+x,y,z); scene.add(m); if (solid) room.push([HX+x-w/2, HX+x+w/2, z-d/2, z+d/2]); };
+deco('#8a6a48',0,0,0,12,0.08,10);
+for (const [x,z,w,d] of [[0,-5,12,.3],[0,5,12,.3],[-6,0,.3,10],[6,0,.3,10]]) deco('#d9cdb4',x,.6,z,w,1.2,d);
+deco('#5a3b22',-4,.3,-3,2.4,.6,3.4,true); deco('#8f2f2f',-4,.66,-2.5,2.3,.15,2.3); deco('#f4f1ea',-4,.72,-4.2,1.6,.2,.7);
+deco('#e8ecef',4.5,1.1,-4,1.4,2.2,1.2,true); deco('#555555',3.95,1.3,-3.36,.08,.8,.08);
+deco('#6b4a2e',3.5,.5,1.5,2,1,1.3,true); deco('#1f8f4e',0,.06,4.2,1.6,.06,1);
+loader.loadAsync('coco_cola_tin.glb').then(g => { const o = g.scene, z = new THREE.Box3().setFromObject(o).getSize(V()); o.scale.multiplyScalar(0.35/z.y); o.position.set(HX+3.5,1.02,1.5); scene.add(o); }).catch(()=>{});
+const oldB = blocked;
+blocked = (x,z,r) => x > XMAX+80 ? Math.abs(x-HX) > 5.8-r || Math.abs(z) > 4.8-r || room.some(b => x > b[0]-r && x < b[1]+r && z > b[2]-r && z < b[3]+r) : oldB(x,z,r);
+const oc = makeChunk;
+makeChunk = (i,j) => i*SIZE >= XMAX ? {group:new THREE.Group(), solids:[], bumps:[]} : oc(i,j);
+refreshCity(); updateCity(V());
+const home = spot(-165,27,'EVİM');
+let armed = true;
+const eat = (tok,su,can) => () => { P.tok = Math.min(100,P.tok+tok); P.su = Math.min(100,P.su+su); P.can = Math.min(100,P.can+can); say('Afiyet olsun'); };
+document.body.insertAdjacentHTML('beforeend', '<button id="act2" hidden style="position:fixed;left:50%;bottom:245px;transform:translateX(-50%);z-index:6;padding:10px 18px;border:0;border-radius:8px;background:#d8a23a;font:600 14px system-ui"></button>');
+let use2 = null; $('act2').onclick = () => use2?.();
+setInterval(() => {
+  const q = rider.position, foot = !riding && !driving && !crash, inside = q.x > XMAX+80;
+  const door = inside ? {x:HX, z:4.2} : home, d = Math.hypot(q.x-door.x, q.z-door.z);
+  if (d > 2.5) armed = true;
+  else if (d < 1.4 && armed && foot){ armed = false;
+    if (inside) q.set(home.x, 0, home.z); else q.set(HX, 0, 4.2);
+    say(inside ? 'Evden çıktın' : 'Evine hoş geldin'); }
+  const fridge = inside && Math.hypot(q.x-HX-4.5, q.z+4) < 2.2, bed = inside && Math.hypot(q.x-HX+4, q.z+3) < 2.8;
+  $('act2').hidden = !(foot && (fridge || bed));
+  $('act2').textContent = fridge ? 'Dolabı aç' : 'Uyu';
+  use2 = fridge ? () => panel('Buzdolabı', [['Coca Cola', eat(3,30,5)], ['Ayran', eat(10,25,5)], ['Su', eat(0,40,2)], ['Ekmek arası', eat(35,-5,8)], ['Menemen', eat(50,0,12)]])
+    : () => { say('Uyuyorsun…'); setTimeout(() => { if (P.dk >= 420) P.gun++; P.dk = 420; P.can = 100; say('Günaydın'); }, 2500); };
+}, 200);
+
+// ---------- Kask ----------
+const helmet = new THREE.Group(); scene.add(helmet);
+const shell = new THREE.Mesh(new THREE.SphereGeometry(0.17,16,12), std('#b91c1c')); helmet.add(shell);
+loader.loadAsync('motor_helmet.glb').then(g => { const o = g.scene, b = new THREE.Box3().setFromObject(o), z = b.getSize(V()), c = b.getCenter(V()), k = 0.36/Math.max(z.x,z.y,z.z);
+  o.scale.multiplyScalar(k); o.position.sub(c.multiplyScalar(k)); helmet.remove(shell); helmet.add(o); }).catch(()=>{});
+let wear = 0, last = performance.now();
+const hang = V(), on = V(), prevR = renderer.render;
+renderer.render = (sc,cam) => {
+  if (sc === scene){
+    const now = performance.now(); wear = clamp(wear + (riding ? 1 : -1)*Math.min((now-last)/800, 0.1), 0, 1); last = now;
+    bike.updateMatrixWorld(true); hang.set(0,0.85,rearZ); bike.localToWorld(hang);
+    const h = ch && ch.visible ? bones.head : head; h.updateWorldMatrix(true,false); h.getWorldPosition(on); on.y += 0.09;
+    helmet.position.lerpVectors(hang, on, wear); helmet.position.y += Math.sin(wear*Math.PI)*0.4;
+    helmet.rotation.y = bike.rotation.y;
+    helmet.visible = !driving && !(first && wear > 0.5) && !!body;
+    helmet.updateMatrixWorld(true);
+  }
+  prevR(sc,cam);
+};
+setInterval(async () => { if (source && !riding && !owns(window.bikeKey)){ window.bikeKey = 'volta'; try{ await setModel(await loadBike('volta')); }catch(e){} } }, 1000);
+if ((navigator.hardwareConcurrency || 4) <= 4){ window.RAD = 1; renderer.setPixelRatio(1); resize(); }
 }
 </script>
 </body>
